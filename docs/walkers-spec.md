@@ -6340,7 +6340,7 @@ INI write and a LINK switch. Sonnet 5.5 high: ordinary code on a call
 that works today; the risk is the box at the start of a game (it must
 not open over the race menu or OBVR's onboarding) and the text length.
 
-### 4.25 Grabbed together: walkers grab people, and many hold at once - `[Grab] People=1`, `MaxHolders=4` (Nadi, 2026-12-01: "neuer toggle default an für alle modi ... greifen sie auch NPCs und player mit dem neuen griff ... nicht nur einer kann festhalten: mehrere ... umso mehr umso schwerer los zu kommen"; designed, not built)
+### 4.25 Grabbed together: walkers grab people, and many hold at once - `[Grab] People=1`, `MaxHolders=4` (Nadi, 2026-12-01: "neuer toggle default an für alle modi ... greifen sie auch NPCs und player mit dem neuen griff ... nicht nur einer kann festhalten: mehrere ... umso mehr umso schwerer los zu kommen"; designed with Nadi 2026-12-01, not built)
 
 What: walkers still fight as now, but a landed hit may grab a person as it
 grabs the player (4.19), and the bite comes later. More than two walkers can
@@ -6423,6 +6423,21 @@ but may miss the engine side.
 The cheapest first step: a harness run with `TestGrabSeconds` turned on a
 guard instead of the player - does the guard stand, and does the hold look
 like a hold?
+
+**Decided (Nadi, 2026-12-01: "1. ok 2. ok erstmal 3. ok 4. ja, ein schlag
+auf einen halter entfernt diesen! aber nur diesen einen 5. ok nein"):**
+1. `MaxHolders=4`.
+2. The bites of all holders add up, four holders kill in about one
+   `BiteSeconds` - for now.
+3. Essential people are bitten, never killed; the last bite lets go.
+4. Helpers: one landed blow on a holder by anyone but its victim (a guard,
+   a companion, the player helping a person) frees that holder at once -
+   only that one, the others hold on. The victim's own blows still need
+   `StruggleHits` (my reading: a single own blow would make an armed
+   guard nearly ungrabbable; Nadi's to change).
+5. Only people are grabbed, no creatures (they do not rise).
+
+4.25 is designed in full; nothing open.
 
 ## State-change audit (2026-11-28)
 
