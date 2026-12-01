@@ -5551,9 +5551,8 @@ built):**
    - Not known: how a hold looks on a person who fights back (the pose
      reaches 50 units ahead at chest height, made for the player);
      whether a person's AI pulls against the flags harder than a walker's.
-   - Open, Nadi's: people grabbed by the chain only, or by every walker (a
-     switch, `[Grab] People`)? Mine: the chain only for now - for every
-     walker it changes the apocalypse, so it gets its own switch later.
+   - Settled by 4.25 (Nadi, 2026-12-01): every walker grabs people,
+     `[Grab] People=1` by default, so the chain needs no grab of its own.
 3. **The player** (Nadi: "whatever" - the proposal stands): grabbed as
    now (4.19); a bite gives 4.14's Zombie Rot; Cure Disease heals it;
    untreated the player dies and rises as a walker (4.20.3). So 4.14
@@ -6340,6 +6339,90 @@ Cost: small to medium - the box exists, new are the page logic, the
 INI write and a LINK switch. Sonnet 5.5 high: ordinary code on a call
 that works today; the risk is the box at the start of a game (it must
 not open over the race menu or OBVR's onboarding) and the text length.
+
+### 4.25 Grabbed together: walkers grab people, and many hold at once - `[Grab] People=1`, `MaxHolders=4` (Nadi, 2026-12-01: "neuer toggle default an für alle modi ... greifen sie auch NPCs und player mit dem neuen griff ... nicht nur einer kann festhalten: mehrere ... umso mehr umso schwerer los zu kommen"; designed, not built)
+
+What: walkers still fight as now, but a landed hit may grab a person as it
+grabs the player (4.19), and the bite comes later. More than two walkers can
+hold the same victim; the more hold, the harder it is to get free.
+Surrounded and grabbed means dead.
+
+**Read and derived:**
+- The player is grabbed already (4.19, `ChancePercent=66`, two arms, two
+  holders at most). New are people as victims and holders beyond two.
+- People: everything for it is listed in 4.23 A point 2 (the hit through
+  OnHit, the hold, bite and let-go on the walker, the rooting write, the
+  bites as `ModAV2 Health`, the last as `Kill`). A person bitten to death
+  rises as any dead person does (the rise, section 2: people rise,
+  creatures never). New is a table of held victims in `GrabLogic.h`, with
+  its unit flows. Not known: how the hold looks on a person who fights
+  back, and whether a person's AI pulls against the flags harder than a
+  walker's.
+- Far from the player nothing changes: hits and grabs happen only where
+  actors are processed, near the player (derived).
+
+**Design:**
+1. **The switch.** `[Grab] People=1`, default on, the same in every mode
+   (`[Walkers] Mode` 1 and 2; Mode 0 has no walkers). A LINK row under
+   Grabbed. Off: only the player is grabbed, as now.
+2. **People.** A walker's landed hit on a person grabs by `ChancePercent`.
+   The person stands rooted, the holder plays the hold, bites every
+   `BiteSeconds`; the last of `BitesToDie` bites kills, and the dead rises.
+   The person's own landed blows on a holder count toward `StruggleHits`
+   and free them from that holder. Essential people (quest people) are
+   bitten but never killed: the last bite lets go and leaves them as the
+   engine leaves a beaten essential, down for a moment. No 4.14 infection
+   until 4.14 is built.
+3. **Many holders.** Up to `MaxHolders` (4) walkers hold one victim. The
+   first two take the arms as now, the third and fourth the body. Each
+   holder bites on its own clock, and the bites add up toward
+   `BitesToDie`, so four holders kill in about one `BiteSeconds`. That is
+   the "harder": more holders, faster death.
+4. **Getting free.** Each success frees one holder, the longest first, as
+   now. Every holder counts double in the crowd factor of the struggle's
+   formula (walkers only standing near count as now), so four holders need
+   far more presses or shakes than one.
+   - Flat: Block presses and blows, as 4.19.
+   - VR: shaking an arm frees that arm's holder (4.19). A body holder goes
+     by a blow or a shove of the free hand on it (OBVR's 'WGFR'), or by the
+     Block presses.
+   - OBVR: 'WGRB' gets arm 3 for "body" (count, then reference and arm per
+     holder, as now). OBVR's grip IK knows the two forearms; a body holder
+     keeps the fixed hold pose without IK. OBVR must accept arm 3 and may
+     ignore it. A small OBVR change.
+
+**Pushed back, Nadi's to decide:**
+- More than two holders turns back the decision of 2026-10-28 ("no walker
+  at the neck"; Saints & Sinners dropped the third holder as too much).
+  Mine: do it as Nadi says, but capped at 4 - around one person there is
+  room for about four walkers anyway (derived), and the cap keeps the
+  per-frame writes small.
+- People grabbed by every walker, on by default, makes the apocalypse much
+  harder: guards and townsfolk who meet walkers die faster and rise. That
+  is the point, but it changes the balance of every mode. Mine: on, as
+  Nadi wants; the switch is there for players who find it too hard.
+- This settles 4.23 A point 2's open question: people are grabbed by every
+  walker, so patient zero's chain needs no grab of its own.
+
+**Cost:**
+
+| Part | Cost | Why |
+| --- | --- | --- |
+| `GrabLogic.h`: a table of victims, up to `MaxHolders` each, the new crowd weight | small to medium | pure logic, flows unit-testable; the player's two-arm code becomes one case of it |
+| `Grab.cpp`: grab, root, bite, kill for people | small | the player's path exists; new is the victim instead of the player |
+| Essential people | small | the base flag is read already (section 2) |
+| OBVR: arm 3 in 'WGRB', a shove frees a body holder | small | OBVR's change; 'WGFR' exists |
+| LINK rows `People`, `MaxHolders` | small | as the other grab rows |
+| Harness: a guard grabbed and killed, four walkers on the player | medium | two scenarios with the test grab; the look on a fighting person only in pictures |
+
+Together **medium**. The risk sits in the engine: a person's AI against
+the rooting, and a held guard's blows hitting the holder. Opus 5.5 high:
+engine unknowns and the OBVR protocol; Sonnet 5.5 would do the pure logic
+but may miss the engine side.
+
+The cheapest first step: a harness run with `TestGrabSeconds` turned on a
+guard instead of the player - does the guard stand, and does the hold look
+like a hold?
 
 ## State-change audit (2026-11-28)
 
