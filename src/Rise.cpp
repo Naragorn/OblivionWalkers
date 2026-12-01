@@ -3104,7 +3104,7 @@ void WriteLinkFiles() {
 		}
 		*slash = '\0';
 	}
-	static char text[1 << 17];  // the CFG passed 64 KB with 128 settings (2026-11-05)
+	static char text[1 << 18];  // the CFG passed 64 KB with 128 settings (2026-11-05), 128 KB with 249 (2026-12-01)
 	const char* names[2] = {"OblivionWalkers.cfg", "OblivionWalkers.ini"};
 	for (int f = 0; f < 2; ++f) {
 		const UInt32 length = f == 0 ? LinkCfgText(text, sizeof(text)) : LinkIniText(g_settings, g_replace, text, sizeof(text));
@@ -3367,7 +3367,7 @@ UInt32 HordeCandidatesNow(HordeCandidate* out, UInt32 most) {
 // The grab's test switch (GrabLogic.h testGrabSeconds): the living walker
 // nearest to the player within `radius`, in the same interior or
 // worldspace; 0 when there is none.
-UInt32 NearestWalkerToPlayer(float radius) {
+UInt32 NearestWalkerToPlayer(float radius, const UInt32* skip, UInt32 skipCount) {
 	static HordeCandidate walkers[kHordeCandidatesMost];
 	const UInt32 count = HordeCandidates(walkers, kHordeCandidatesMost);
 	const UInt32 player = LookupForm(0x14);
@@ -3377,10 +3377,74 @@ UInt32 NearestWalkerToPlayer(float radius) {
 		if (!walkers[i].alive || walkers[i].busy) {
 			continue;
 		}
+		bool skipped = false;
+		for (UInt32 k = 0; k < skipCount && skip != nullptr && !skipped; ++k) {
+			skipped = skip[k] == FormIdOf(walkers[i].ref);
+		}
+		if (skipped) {
+			continue;
+		}
 		const float d = NearestWalkerDistance(player, &walkers[i], 1);
 		if (d >= 0.0f && d < bestDistance) {
 			bestDistance = d;
 			best = walkers[i].ref;
+		}
+	}
+	return best;
+}
+
+// 4.25: a person a walker may grab - a living person of a playable race,
+// no walker (the rise's own rule of who rises: section 2, "only people
+// rise", OnlyPlayableRaces), not the player.
+bool GrabbablePerson(UInt32 actor) {
+	if (!LooksLikeObject(actor) || Read(actor) != kVtblCharacter || FormIdOf(actor) == kPlayerRefId ||
+	    IsDead(actor) || IsWalkerRef(actor)) {
+		return false;
+	}
+	const UInt32 base = Read(actor + kRefBaseFormOffset);
+	if (!LooksLikeObject(base) || Read8(base + kFormTypeOffset) != kFormTypeNpc) {
+		return false;
+	}
+	const UInt32 race = Read(base + kNpcRacePointerOffset);
+	return LooksLikeObject(race) && Read8(race + kRacePlayableOffset) != 0;
+}
+
+bool EssentialActor(UInt32 actor) {
+	const UInt32 base = LooksLikeObject(actor) ? Read(actor + kRefBaseFormOffset) : 0;
+	return LooksLikeObject(base) && (Read(base + kActorBaseFlagsOffset) & kActorBaseEssential) != 0;
+}
+
+// 4.25's test switch: the grabbable person on the high process list nearest
+// the player within `radius`; 0 for none.
+UInt32 NearestPersonToPlayer(float radius) {
+	const UInt32 player = LookupForm(kPlayerRefId);
+	if (!LooksLikeObject(player)) {
+		return 0;
+	}
+	auto* const manager = reinterpret_cast<void*>(kActorProcessManager);
+	using ListFn = void*(__fastcall*)(void* self, void* edx, UInt32 level);
+	struct Node {
+		void* data;
+		Node* next;
+	};
+	UInt32 best = 0;
+	float bestDistance = radius;
+	auto* node = static_cast<Node*>(reinterpret_cast<ListFn>(kActorListByLevel)(manager, nullptr, 0));
+	for (UInt32 visited = 0; node != nullptr && visited < 1024; ++visited) {
+		if (!LooksLikeObject(reinterpret_cast<UInt32>(node))) {
+			break;
+		}
+		const UInt32 actor = reinterpret_cast<UInt32>(node->data);
+		node = node->next;
+		if (!GrabbablePerson(actor) || Read(actor + kRefParentCellOffset) == 0) {
+			continue;
+		}
+		const float dx = FloatAt(actor + kRefPositionOffset) - FloatAt(player + kRefPositionOffset);
+		const float dy = FloatAt(actor + kRefPositionOffset + 4) - FloatAt(player + kRefPositionOffset + 4);
+		const float d = std::sqrt(dx * dx + dy * dy);
+		if (d < bestDistance) {
+			bestDistance = d;
+			best = actor;
 		}
 	}
 	return best;
@@ -4276,6 +4340,9 @@ bool InstallRise(const obse::Interface& xse, const RiseSettings& settings, const
 	grab.roll = &NextRandom;
 	grab.nearestWalker = &NearestWalkerToPlayer;
 	grab.walkersNear = &WalkersNearPlayer;
+	grab.grabbablePerson = &GrabbablePerson;
+	grab.essential = &EssentialActor;
+	grab.nearestPerson = &NearestPersonToPlayer;
 	grab.otherObvrMessage = &OnObvrHeads;
 	grab.log = log;
 	ConfigureGrab(&g_settings.grab, grab, g_messaging, xse.GetPluginHandle != nullptr ? xse.GetPluginHandle() : 0);

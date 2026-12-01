@@ -1,6 +1,7 @@
 #pragma once
 
-// Grabbed by walkers in the game (docs/walkers-spec.md 4.19): GrabLogic.h's
+// Grabbed by walkers in the game (docs/walkers-spec.md 4.19, people and
+// many holders 4.25): GrabLogic.h's
 // decisions carried out - the grab at a walker's landed hit (xOBSE's OnHit),
 // the holder kept standing and the player rooted on the
 // HighProcess movement flags every frame, the grab's animations played
@@ -23,8 +24,15 @@ struct GrabServices {
 	bool (*onMooSkeleton)(UInt32 ref);
 	UInt32 (*highProcess)(UInt32 actor);
 	UInt32 (*roll)();
-	UInt32 (*nearestWalker)(float radius);  // the test switch's walker, 0 for none
+	// The test switches' walker nearest the player, none of `skip`; 0 for none.
+	UInt32 (*nearestWalker)(float radius, const UInt32* skip, UInt32 skipCount);
 	UInt32 (*walkersNear)(float radius);    // living walkers within `radius` of the player
+	// 4.25: a living person a walker may grab (a person of a playable race,
+	// no walker, not the player), whether an actor is essential, and the
+	// people's test switch's person nearest the player (0 for none).
+	bool (*grabbablePerson)(UInt32 actor);
+	bool (*essential)(UInt32 actor);
+	UInt32 (*nearestPerson)(float radius);
 	// OBVR's other messages (4.17's 'WGDM' and 'WGHD'), handed on as they come.
 	void (*otherObvrMessage)(UInt32 type, const void* data, UInt32 length);
 	LogFn log;

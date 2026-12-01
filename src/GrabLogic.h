@@ -18,6 +18,17 @@
 // suddenly far from it (a door, a teleport - walking off frees no one), or
 // when OBVR asks (the shake of the held arm in VR, through the message
 // below). Free for BiteResetSeconds, the bites are forgotten.
+//
+// 4.25 (Nadi, 2026-12-01: "neuer toggle default an für alle modi ... greifen
+// sie auch NPCs ... nicht nur einer kann festhalten: mehrere ... umso mehr umso
+// schwerer los zu kommen"; then "1. ok 2. ok erstmal 3. ok 4. ja, ein schlag
+// auf einen halter entfernt diesen! aber nur diesen einen 5. ok nein"): up to
+// MaxHolders (4) hold one victim - the arms first, then the body; their bites
+// add up; a holder counts double in the struggle's crowd. People are grabbed
+// as the player is (People, its own switch beside Enabled), each victim with
+// a GrabState of its own in a small table; the last bite kills a person, an
+// essential one is let go instead. A blow on a holder by anyone but its victim
+// (and no walker) frees that holder at once.
 
 #include <cmath>
 #include <cstdio>
@@ -27,10 +38,13 @@
 
 namespace walkers {
 
-inline constexpr UInt32 kGrabHolders = 2;
+// The most walkers that hold one victim (4.25: MaxHolders is held to 1..4).
+inline constexpr UInt32 kGrabMostHolders = 4;
 
 struct GrabSettings {
-	bool enabled = true;
+	bool enabled = true;           // walkers grab the player
+	bool people = true;            // walkers grab people (4.25)
+	UInt32 maxHolders = 4;         // walkers holding one victim at once (4.25), 1..4
 	UInt32 chancePercent = 66;     // of a walker's landed hit on the player (Nadi, 2026-11-04: 66)
 	UInt32 bitesToDie = 3;         // the last bite the player takes kills
 	float biteSeconds = 4.0f;      // each holder bites this long after it took hold, and again
@@ -42,6 +56,11 @@ struct GrabSettings {
 	// walker is moved before the player and grabs as at a hit - so the
 	// animations can be looked at. 0 (the default): never.
 	float testGrabSeconds = 0.0f;
+	// 4.25's test switches (INI only): the test grab brings this many walkers
+	// at once (1..4), and free this long the nearest walker is moved before the
+	// person nearest the player and grabs it (0: never).
+	UInt32 testGrabHolders = 1;
+	float testPeopleGrabSeconds = 0.0f;
 	// Flat (Nadi, 2026-10-28, "go A + B"): mashing the Block key wrenches the
 	// longest holder off - none more than StruggleGapSeconds apart, each
 	// costing StruggleFatigue; how many, StrugglePressesNeeded (0: off).
@@ -102,21 +121,46 @@ inline int ShockSoundDue(UInt32 setting, float now, float& lastAt) {
 }
 
 
-// Whether the test grab is due: `clock` runs while nobody holds.
-inline bool TestGrabDue(const GrabSettings& s, float& clock, float dt, bool anyoneHolds) {
-	if (s.testGrabSeconds <= 0.0f || anyoneHolds) {
+// Whether a test grab is due after `seconds` (0: never): `clock` runs while
+// nobody holds.
+inline bool TestDue(float seconds, float& clock, float dt, bool anyoneHolds) {
+	if (seconds <= 0.0f || anyoneHolds) {
 		clock = 0.0f;
 		return false;
 	}
 	clock += dt;
-	if (clock < s.testGrabSeconds) {
+	if (clock < seconds) {
 		return false;
 	}
 	clock = 0.0f;
 	return true;
 }
 
-enum class Arm : UInt8 { None = 0, Left = 1, Right = 2 };
+inline bool TestGrabDue(const GrabSettings& s, float& clock, float dt, bool anyoneHolds) {
+	return TestDue(s.testGrabSeconds, clock, dt, anyoneHolds);
+}
+
+// Where the test grab's `k`-th walker stands (4.25, TestGrabHolders): its
+// angle off the player's heading, degrees - before it, then right and left
+// of it, then behind.
+inline float TestHolderAngle(UInt32 k) {
+	constexpr float kAngles[kGrabMostHolders] = {0.0f, 50.0f, -50.0f, 180.0f};
+	return k < kGrabMostHolders ? kAngles[k] : 0.0f;
+}
+
+inline UInt32 TestHoldersOf(const GrabSettings& s) {
+	return s.testGrabHolders < 1 ? 1u : (s.testGrabHolders > kGrabMostHolders ? kGrabMostHolders : s.testGrabHolders);
+}
+
+enum class Arm : UInt8 { None = 0, Left = 1, Right = 2, Body = 3 };
+
+inline UInt32 MaxHoldersOf(const GrabSettings& s) {
+	return s.maxHolders < 1 ? 1u : (s.maxHolders > kGrabMostHolders ? kGrabMostHolders : s.maxHolders);
+}
+
+// OBVR streams a forearm for the left and the right arm; a body holder has
+// none to lunge to - it holds where it stands.
+inline bool HasForearm(Arm arm) { return arm == Arm::Left || arm == Arm::Right; }
 
 // From OBVR ('WGHP' in memory), ten a second for both arms while it runs in
 // VR: the arm (1 left, 2 right), then that forearm's world position (3
@@ -228,7 +272,7 @@ struct Holder {
 };
 
 struct GrabState {
-	Holder holders[kGrabHolders];
+	Holder holders[kGrabMostHolders];
 	UInt32 count = 0;
 	UInt32 bites = 0;
 	float freeSeconds = 0.0f;
@@ -275,33 +319,39 @@ inline bool ArmHeld(const GrabState& g, Arm arm) {
 	return false;
 }
 
-// The arm a walker on `side` takes: its own side if free, else the other,
-// else none. No side known: the right first.
-inline Arm ArmFor(const GrabState& g, Arm side) {
-	const Arm first = side == Arm::None ? Arm::Right : side;
+// The arm a walker on `side` takes when at most `most` may hold: its own side
+// if free, else the other, else the body while there is room; else none. No
+// side known: the right first.
+inline Arm ArmFor(const GrabState& g, Arm side, UInt32 most) {
+	if (g.count >= most) {
+		return Arm::None;
+	}
+	const Arm first = side == Arm::Left || side == Arm::Right ? side : Arm::Right;
 	const Arm other = first == Arm::Right ? Arm::Left : Arm::Right;
 	if (!ArmHeld(g, first)) {
 		return first;
 	}
-	return ArmHeld(g, other) ? Arm::None : other;
+	return ArmHeld(g, other) ? Arm::Body : other;
 }
 
-enum class GrabRefusal : UInt8 { None, NoWalker, Off, AlreadyHolding, BothArmsHeld, NotRolled };
+enum class GrabRefusal : UInt8 { None, NoWalker, Off, AlreadyHolding, Full, NotRolled };
 
-// A walker's landed hit on the player; `roll` 0..99. None: it holds `*armOut`.
-inline GrabRefusal TryGrab(GrabState& g, const GrabSettings& s, UInt32 refId, Arm side, UInt32 roll, Arm* armOut) {
+// A walker's landed hit on the player, or on a person (`person`, 4.25);
+// `roll` 0..99. None: it holds `*armOut`.
+inline GrabRefusal TryGrab(GrabState& g, const GrabSettings& s, UInt32 refId, Arm side, UInt32 roll, Arm* armOut,
+                           bool person = false) {
 	if (refId == 0) {
 		return GrabRefusal::NoWalker;
 	}
-	if (!s.enabled) {
+	if (person ? !s.people : !s.enabled) {
 		return GrabRefusal::Off;
 	}
 	if (Holds(g, refId)) {
 		return GrabRefusal::AlreadyHolding;
 	}
-	const Arm arm = ArmFor(g, side);
-	if (g.count >= kGrabHolders || arm == Arm::None) {
-		return GrabRefusal::BothArmsHeld;
+	const Arm arm = ArmFor(g, side, MaxHoldersOf(s));
+	if (arm == Arm::None) {
+		return GrabRefusal::Full;
 	}
 	if (roll >= s.chancePercent) {
 		return GrabRefusal::NotRolled;
@@ -339,7 +389,19 @@ inline UInt16 HeldPlayerFlags(UInt16 flags, PlayerHold hold) {
 // A holder stands at the arm it holds.
 inline UInt16 HolderFlags(UInt16 flags) { return static_cast<UInt16>(flags & ~(kMoveSteps | kMoveWalk | kMoveRun)); }
 
-enum class LetGo : UInt8 { Dead, TornFree, Struck, Asked, Gone, SwitchedOff, PlayerDown, Struggled, Shaken };
+enum class LetGo : UInt8 {
+	Dead,
+	TornFree,
+	Struck,
+	Asked,
+	Gone,
+	SwitchedOff,
+	PlayerDown,
+	Struggled,
+	Shaken,
+	Helped,      // 4.25: a blow by someone else than its victim
+	VictimDown,  // 4.25: the person it held died, or was let go at the last bite
+};
 
 // A holder as the game has it this frame, in the order of GrabState::holders.
 struct HolderView {
@@ -385,8 +447,8 @@ inline UInt32 StepGrab(GrabState& g, const GrabSettings& s, float dt, const Hold
 	}
 	g.freeSeconds = 0.0f;
 	// Lets go, from the back so the views stay in step with the holders.
-	bool letGo[kGrabHolders] = {};
-	LetGo why[kGrabHolders] = {};
+	bool letGo[kGrabMostHolders] = {};
+	LetGo why[kGrabMostHolders] = {};
 	for (UInt32 i = 0; i < g.count; ++i) {
 		const HolderView& v = views[i];
 		if (!v.found) {
@@ -483,22 +545,32 @@ inline float BiteDamage(const GrabSettings& s, float baseHealth, float currentHe
 // To OBVR ('WGRB' in memory): the holders, so it can pull the held hand and
 // free it at a shake. The words: the count, then each holder's reference
 // and arm (1 left, 2 right). Sent whenever a holder takes hold or lets go.
+// The arms' holders only (4.25): OBVR's grip knows two forearms and refuses
+// a message of more than two holders or another arm (WalkersShake.h
+// ParseWalkersHolds, read 2026-12-01); a body holder is never alone, the
+// arms are taken first.
 inline constexpr UInt32 kGrabStateMessage = 0x42524757;
 // From OBVR ('WGFR'): one word, the holder the player shook off.
 inline constexpr UInt32 kGrabFreeMessage = 0x52464757;
-inline constexpr UInt32 kGrabMessageWords = 1 + 2 * kGrabHolders;
+inline constexpr UInt32 kGrabMessageWords = 1 + 2 * kGrabMostHolders;
 
 // The state message's words; returns its bytes.
 inline UInt32 GrabMessage(const GrabState& g, UInt32* words) {
-	words[0] = g.count;
+	UInt32 n = 0;
 	for (UInt32 i = 0; i < g.count; ++i) {
-		words[1 + 2 * i] = g.holders[i].refId;
-		words[2 + 2 * i] = static_cast<UInt32>(g.holders[i].arm);
+		if (!HasForearm(g.holders[i].arm)) {
+			continue;
+		}
+		words[1 + 2 * n] = g.holders[i].refId;
+		words[2 + 2 * n] = static_cast<UInt32>(g.holders[i].arm);
+		++n;
 	}
-	return 4 * (1 + 2 * g.count);
+	words[0] = n;
+	return 4 * (1 + 2 * n);
 }
 
-// To OBVR ('WGBT' in memory), at each bite: the arm (1 left, 2 right), which
+// To OBVR ('WGBT' in memory), at each bite: the arm (1 left, 2 right, 3 the
+// body - 4.25; OBVR before 2026-12-01 refuses the 3), which
 // bite, of how many, and 1 for the last - so it can show the bite on the
 // body in VR (a jolt in the hand, a red flash), where no line is said.
 inline constexpr UInt32 kGrabBiteMessage = 0x54424757;
@@ -570,12 +642,16 @@ struct Struggle {
 // the crowd - one more half per walker within StruggleCrowdRadius beyond the
 // first, at most StruggleCrowdMost - times the tiredness, 1 fresh to 2 with
 // no fatigue left. The time is the bites': the last kills. 0: off.
+// 4.25: each of `holders` beyond the first counts twice - a walker holding
+// you is worse than one standing near.
 inline UInt32 StruggleNeeded(UInt32 base, const GrabSettings& s, UInt32 walkersNear, float fatigueNow,
-                             float fatigueBase) {
+                             float fatigueBase, UInt32 holders = 1) {
 	if (base == 0) {
 		return 0;
 	}
-	const UInt32 extra = walkersNear > 1 ? walkersNear - 1 : 0;
+	const UInt32 seen = walkersNear > holders ? walkersNear : holders;
+	const UInt32 crowd1 = seen + (holders > 1 ? holders - 1 : 0);
+	const UInt32 extra = crowd1 > 1 ? crowd1 - 1 : 0;
 	float crowd = 1.0f + s.struggleCrowdStep * static_cast<float>(extra);
 	crowd = crowd > s.struggleCrowdMost ? s.struggleCrowdMost : crowd;
 	float left = fatigueBase > 0.0f ? fatigueNow / fatigueBase : 1.0f;
@@ -585,14 +661,16 @@ inline UInt32 StruggleNeeded(UInt32 base, const GrabSettings& s, UInt32 walkersN
 	return static_cast<UInt32>(n + 0.5f);
 }
 
-inline UInt32 StrugglePressesNeeded(const GrabSettings& s, UInt32 walkersNear, float fatigueNow, float fatigueBase) {
-	return StruggleNeeded(s.strugglePresses, s, walkersNear, fatigueNow, fatigueBase);
+inline UInt32 StrugglePressesNeeded(const GrabSettings& s, UInt32 walkersNear, float fatigueNow, float fatigueBase,
+                                    UInt32 holders = 1) {
+	return StruggleNeeded(s.strugglePresses, s, walkersNear, fatigueNow, fatigueBase, holders);
 }
 
 // The strokes that shake one holder off in VR: ShakeStrokes, harder the same
 // way as the presses.
-inline UInt32 ShakeStrokesNeeded(const GrabSettings& s, UInt32 walkersNear, float fatigueNow, float fatigueBase) {
-	return StruggleNeeded(s.shakeStrokes, s, walkersNear, fatigueNow, fatigueBase);
+inline UInt32 ShakeStrokesNeeded(const GrabSettings& s, UInt32 walkersNear, float fatigueNow, float fatigueBase,
+                                 UInt32 holders = 1) {
+	return StruggleNeeded(s.shakeStrokes, s, walkersNear, fatigueNow, fatigueBase, holders);
 }
 
 inline bool StepStruggle(Struggle& st, const GrabSettings& s, UInt32 needed, bool down, float dt, bool held,
@@ -649,12 +727,14 @@ enum class GrabSay : UInt8 { None, Grabbed, Rooted, Bitten, LastBite, Free };
 
 inline GrabSay SayFor(LetGo why) {
 	return why == LetGo::Struck || why == LetGo::Struggled || why == LetGo::TornFree || why == LetGo::Asked ||
-	               why == LetGo::Shaken
+	               why == LetGo::Shaken || why == LetGo::Helped
 	           ? GrabSay::Free
 	           : GrabSay::None;
 }
 
 // The line on the screen; false when nothing is said (Messages 0, None, and
+// `number` is the bite's for Bitten and LastBite, the holders' for Rooted
+// (0 or 2 and fewer: "Two"),
 // in VR - `vr`: OBVR said the player plays in VR and shows the grab on the
 // body; Nadi, 2026-10-30: "die notification zeile bringts auch nicht").
 inline bool GrabText(GrabSay say, Arm arm, UInt32 bite, UInt32 needed, const GrabSettings& s, char* out,
@@ -672,7 +752,13 @@ inline bool GrabText(GrabSay say, Arm arm, UInt32 bite, UInt32 needed, const Gra
 				              arm == Arm::Left ? "left" : "right");
 			}
 			return true;
-		case GrabSay::Rooted: std::snprintf(out, capacity, "Two walkers hold you - you cannot move!"); return true;
+		case GrabSay::Rooted:
+			if (bite > 2) {
+				std::snprintf(out, capacity, "%u walkers hold you - you cannot move!", bite);
+			} else {
+				std::snprintf(out, capacity, "Two walkers hold you - you cannot move!");
+			}
+			return true;
 		case GrabSay::Bitten: std::snprintf(out, capacity, "Bitten! (%u of %u)", bite, s.bitesToDie); return true;
 		case GrabSay::LastBite: std::snprintf(out, capacity, "The walkers overwhelm you."); return true;
 		case GrabSay::Free: std::snprintf(out, capacity, "You break free."); return true;
@@ -681,7 +767,7 @@ inline bool GrabText(GrabSay say, Arm arm, UInt32 bite, UInt32 needed, const Gra
 }
 
 inline const char* ArmName(Arm arm) {
-	return arm == Arm::Left ? "left" : (arm == Arm::Right ? "right" : "no");
+	return arm == Arm::Left ? "left" : (arm == Arm::Right ? "right" : (arm == Arm::Body ? "body" : "no"));
 }
 
 inline const char* LetGoName(LetGo why) {
@@ -694,6 +780,8 @@ inline const char* LetGoName(LetGo why) {
 		case LetGo::SwitchedOff: return "the grab switched off";
 		case LetGo::PlayerDown: return "the player is down";
 		case LetGo::Struggled: return "wrenched off";
+		case LetGo::Helped: return "struck off by a helper";
+		case LetGo::VictimDown: return "the one it held is down";
 		default: return "gone";
 	}
 }
@@ -704,9 +792,100 @@ inline const char* RefusalName(GrabRefusal r) {
 		case GrabRefusal::NoWalker: return "no walker";
 		case GrabRefusal::Off: return "off";
 		case GrabRefusal::AlreadyHolding: return "holds already";
-		case GrabRefusal::BothArmsHeld: return "both arms held";
+		case GrabRefusal::Full: return "held by as many as may hold";
 		default: return "not rolled";
 	}
+}
+
+// 4.25: the people held, each with its own holders, bites and clock. A
+// small table: hits happen only near the player, where few fight at once.
+inline constexpr UInt32 kGrabMostVictims = 8;
+
+struct HeldPerson {
+	UInt32 refId = 0;
+	bool essential = false;
+	GrabState g;
+};
+
+struct PeopleGrab {
+	HeldPerson victims[kGrabMostVictims];
+	UInt32 count = 0;
+};
+
+inline HeldPerson* VictimOf(PeopleGrab& p, UInt32 refId) {
+	for (UInt32 i = 0; i < p.count; ++i) {
+		if (p.victims[i].refId == refId) {
+			return &p.victims[i];
+		}
+	}
+	return nullptr;
+}
+
+// The victim's entry, a new one if it has none; nullptr when the table is
+// full.
+inline HeldPerson* AddVictim(PeopleGrab& p, UInt32 refId, bool essential) {
+	if (HeldPerson* v = VictimOf(p, refId)) {
+		return v;
+	}
+	if (p.count >= kGrabMostVictims) {
+		return nullptr;
+	}
+	HeldPerson& v = p.victims[p.count++];
+	v = HeldPerson{};
+	v.refId = refId;
+	v.essential = essential;
+	return &v;
+}
+
+inline void RemoveVictim(PeopleGrab& p, UInt32 refId) {
+	for (UInt32 i = 0; i < p.count; ++i) {
+		if (p.victims[i].refId != refId) {
+			continue;
+		}
+		for (UInt32 j = i + 1; j < p.count; ++j) {
+			p.victims[j - 1] = p.victims[j];
+		}
+		--p.count;
+		p.victims[p.count] = HeldPerson{};
+		return;
+	}
+}
+
+// The person `holder` holds, 0 for none.
+inline UInt32 VictimHeldBy(const PeopleGrab& p, UInt32 holder) {
+	for (UInt32 i = 0; i < p.count; ++i) {
+		if (Holds(p.victims[i].g, holder)) {
+			return p.victims[i].refId;
+		}
+	}
+	return 0;
+}
+
+// Nobody holds the victim and its bites are forgotten: the entry can go.
+inline bool VictimDone(const HeldPerson& v) { return v.g.count == 0 && v.g.bites == 0; }
+
+enum class PersonBite : UInt8 { Damage, Kill, LetGo };
+
+// A bite on a person: damage before the last; the last kills, or lets an
+// essential person go (Nadi, 2026-12-01: "3. ok").
+inline PersonBite PersonBiteOutcome(bool lethal, bool essential) {
+	if (!lethal) {
+		return PersonBite::Damage;
+	}
+	return essential ? PersonBite::LetGo : PersonBite::Kill;
+}
+
+enum class Blow : UInt8 { None, Own, Helper };
+
+// A landed blow on a holder: its victim's own counts toward StruggleHits;
+// anyone else's frees that holder at once (Nadi, 2026-12-01: "ein schlag auf
+// einen halter entfernt diesen! aber nur diesen einen"), a walker's swing
+// does nothing.
+inline Blow BlowOnHolder(bool byVictim, bool byWalker) {
+	if (byVictim) {
+		return Blow::Own;
+	}
+	return byWalker ? Blow::None : Blow::Helper;
 }
 
 }  // namespace walkers

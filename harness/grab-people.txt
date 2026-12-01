@@ -1,0 +1,57 @@
+# Grabbed together, a person (docs/walkers-spec.md 4.25; Nadi, 2026-12-01:
+# walkers grab people too, the last bite kills, the dead rise). The Redguard
+# bandit (00069AD1) and a walker placed before the player in god mode; the
+# run's plugin INI (tools/grab-together-harness.sh people) has [Grab]
+# Enabled=0 (the player is not grabbed - the two switches apart),
+# TestPeopleGrabSeconds=6, ChancePercent=100 and StruggleHits=99 (the
+# bandit's own blows do not free him, so the bites run out): 6 s after the
+# placing the nearest walker is moved before the bandit and grabs him. The
+# log should read the grab, three bites 4 s apart at the same place (the
+# bandit rooted), the third "it kills", then the bandit's death and rise.
+# The combat AI is off (tcai) so the bandit does not cut the walker down
+# first - run 1 (2026-12-01 12:14, AI on) shows that fight: one bite, then
+# the bandit killed his holder and was free ("cut down").
+#
+# Runs on OBVR's harness through tools/grab-together-harness.sh people.
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Render MonitorMenusOnly=0
+console-at ready tgm
+console-at ready player.setangle z 0
+console-at placed player.placeatme 00069AD1 1 400 0
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 600 0
+console-at placed tcai
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 1
+mark placed
+wait 6
+mark grab
+wait 2
+mark hold-1
+wait 2
+mark bite-1
+wait 2
+mark hold-2
+wait 2
+mark bite-2
+wait 2
+mark hold-3
+wait 2
+mark bite-3
+wait 3
+mark down
+wait 5
+mark rise-1
+wait 5
+mark rise-2
+wait 5
+mark end

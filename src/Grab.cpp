@@ -78,6 +78,8 @@ obse::MessagingInterface* g_messaging = nullptr;
 UInt32 g_pluginHandle = 0;
 UInt32 g_espBase = 0xFFFFFFFF;  // kNoEsp
 GrabState g_state;
+PeopleGrab g_people;      // 4.25: the people held
+UInt32 g_peopleLines = 300;  // the log's lines for people, a session's
 
 // The hits xOBSE's OnHit handed on, carried out at the next frame: nothing
 // of an actor is touched inside the engine's hit path (the rise's rule for
@@ -86,7 +88,8 @@ struct PendingHit {
 	UInt32 target;
 	UInt32 attacker;
 };
-PendingHit g_hits[16];
+constexpr UInt32 kHitsMost = 32;  // a frame's hits (4.25: fights of people too)
+PendingHit g_hits[kHitsMost];
 UInt32 g_hitCount = 0;
 UInt32 g_freeRequests[4];
 UInt32 g_freeRequestCount = 0;
@@ -98,7 +101,7 @@ struct HolderAnim {
 	float biteLeft = 0.0f;
 	float holdClock = 0.0f;
 };
-HolderAnim g_anims[kGrabHolders];
+HolderAnim g_anims[kGrabMostHolders * (1 + kGrabMostVictims)];
 
 // The proof of the hold: how far the player got in the last second.
 float g_moveClock = 0.0f;
@@ -107,6 +110,7 @@ float g_moveY = 0.0f;
 PlayerHold g_lastHold = PlayerHold::Free;
 UInt32 g_refusalLines = 12;
 float g_testClock = 0.0f;
+float g_testPeopleClock = 0.0f;
 Struggle g_struggle;
 // The presses needed now (StrugglePressesNeeded), looked at once a second
 // while held - the walkers near are counted off the process lists.
@@ -219,8 +223,8 @@ void UpdateNeeded(UInt32 player) {
 	g_walkersNear = g_services.walkersNear != nullptr ? g_services.walkersNear(g_settings->struggleCrowdRadius) : 1;
 	const float fatigue = ValueOf(player, kActorValueFatigue);
 	const float base = BaseValueOf(player, kActorValueFatigue);
-	g_needed = StrugglePressesNeeded(*g_settings, g_walkersNear, fatigue, base);
-	g_shakeNeeded = ShakeStrokesNeeded(*g_settings, g_walkersNear, fatigue, base);
+	g_needed = StrugglePressesNeeded(*g_settings, g_walkersNear, fatigue, base, g_state.count);
+	g_shakeNeeded = ShakeStrokesNeeded(*g_settings, g_walkersNear, fatigue, base, g_state.count);
 }
 
 // A bite to OBVR, which shows it on the body in VR.
@@ -256,6 +260,20 @@ HolderAnim* AnimOf(UInt32 refId) {
 		}
 	}
 	return nullptr;
+}
+
+// A holder's hold asked for again each second once its bite has played.
+void KeepHolding(UInt32 refId, float dt) {
+	HolderAnim* a = AnimOf(refId);
+	if (a == nullptr) {
+		return;
+	}
+	a->biteLeft -= dt;
+	a->holdClock += dt;
+	if (a->biteLeft <= 0.0f && a->holdClock >= 1.0f) {
+		a->holdClock = 0.0f;
+		PlayIdle(LookupForm(refId), kHold);
+	}
 }
 
 void ForgetAnim(UInt32 refId) {
@@ -297,7 +315,7 @@ const Forearm* FreshForearm(Arm arm) {
 Reach ReachOf(UInt32 walker, Arm arm, float* distance, float* moveBy) {
 	*distance = -1.0f;
 	*moveBy = 0.0f;
-	const Forearm* f = g_vr ? FreshForearm(arm) : nullptr;
+	const Forearm* f = g_vr && HasForearm(arm) ? FreshForearm(arm) : nullptr;
 	if (f == nullptr) {
 		return Reach::Holds;
 	}
@@ -394,6 +412,108 @@ void StepLunges(UInt32 player, float dt) {
 	}
 }
 
+// 4.25: a person's holder let go - it reels back as at the player.
+void PersonLetGo(UInt32 refId, LetGo why, UInt32 victimId) {
+	ForgetAnim(refId);
+	const UInt32 actor = LookupForm(refId);
+	const bool played = why != LetGo::Gone && why != LetGo::Dead && LooksLikeObject(actor) && PlayIdle(actor, kLetGo);
+	if (g_peopleLines > 0) {
+		--g_peopleLines;
+		g_services.log("Grab: walker %08X lets go of %08X - %s (the let-go played: %d)", refId, victimId, LetGoName(why),
+		               played ? 1 : 0);
+	}
+}
+
+// 4.25: every holder of a person lets go, and the entry goes.
+void ReleasePerson(UInt32 victimId, LetGo why) {
+	HeldPerson* v = VictimOf(g_people, victimId);
+	while (v != nullptr && v->g.count > 0) {
+		const UInt32 refId = v->g.holders[0].refId;
+		ReleaseHolder(v->g, refId);
+		PersonLetGo(refId, why, victimId);
+	}
+	RemoveVictim(g_people, victimId);
+}
+
+// 4.25: a walker's landed hit on a person grabs as on the player.
+void GrabPerson(const PendingHit& hit) {
+	const UInt32 walkerId = FormIdOf(hit.attacker);
+	if (!g_settings->people || Holds(g_state, walkerId) || VictimHeldBy(g_people, walkerId) != 0 ||
+	    g_services.grabbablePerson == nullptr || !g_services.grabbablePerson(hit.target)) {
+		return;
+	}
+	const UInt32 victimId = FormIdOf(hit.target);
+	HeldPerson* v = AddVictim(g_people, victimId, g_services.essential != nullptr && g_services.essential(hit.target));
+	if (v == nullptr) {
+		if (g_peopleLines > 0) {
+			--g_peopleLines;
+			g_services.log("Grab: walker %08X's hit on %08X - no grab (%u people held already)", walkerId, victimId,
+			               kGrabMostVictims);
+		}
+		return;
+	}
+	const float dx = FloatAt(hit.attacker + kRefPositionOffset) - FloatAt(hit.target + kRefPositionOffset);
+	const float dy = FloatAt(hit.attacker + kRefPositionOffset + 4) - FloatAt(hit.target + kRefPositionOffset + 4);
+	const Arm side = SideOf(FloatAt(hit.target + kRefRotZOffset), dx, dy);
+	const UInt32 roll = g_services.roll() % 100;
+	Arm arm = Arm::None;
+	const GrabRefusal r = TryGrab(v->g, *g_settings, walkerId, side, roll, &arm, true);
+	if (r != GrabRefusal::None) {
+		if (VictimDone(*v)) {
+			RemoveVictim(g_people, victimId);
+		}
+		return;
+	}
+	const bool played = PlayIdle(hit.attacker, kHold);
+	if (g_peopleLines > 0) {
+		--g_peopleLines;
+		g_services.log("Grab: walker %08X holds %08X by the %s at %.0f %.0f (rolled %u of %u; the hold played: %d)%s; %u "
+		               "hold it, bites so far %u of %u",
+		               walkerId, victimId, ArmName(arm), FloatAt(hit.target + kRefPositionOffset),
+		               FloatAt(hit.target + kRefPositionOffset + 4), roll, g_settings->chancePercent, played ? 1 : 0,
+		               v->essential ? " - essential" : "", v->g.count, v->g.bites, g_settings->bitesToDie);
+	}
+}
+
+// A landed blow on a holder: its victim's own counts toward StruggleHits,
+// anyone else's (no walker) frees that holder at once (4.25).
+void StrikeHolder(const PendingHit& hit, UInt32 player) {
+	const UInt32 refId = FormIdOf(hit.target);
+	const bool byWalker = LooksLikeObject(hit.attacker) && g_services.isWalker(hit.attacker);
+	if (Holds(g_state, refId)) {
+		const Blow blow = BlowOnHolder(hit.attacker == player, byWalker);
+		if (blow == Blow::Helper) {
+			ReleaseHolder(g_state, refId);
+			LetGoOf(refId, LetGo::Helped);
+			g_services.log("Grab: %08X struck holder %08X off the player", LooksLikeObject(hit.attacker) ? FormIdOf(hit.attacker) : 0,
+			               refId);
+			SendState();
+		} else if (blow == Blow::Own) {
+			if (OnStruck(g_state, *g_settings, refId)) {
+				LetGoOf(refId, LetGo::Struck);
+				SendState();
+				return;
+			}
+			g_services.log("Grab: the player strikes holder %08X - not yet free (StruggleHits %u)", refId,
+			               g_settings->struggleHits);
+		}
+		return;
+	}
+	const UInt32 victimId = VictimHeldBy(g_people, refId);
+	HeldPerson* v = victimId != 0 ? VictimOf(g_people, victimId) : nullptr;
+	if (v == nullptr) {
+		return;
+	}
+	const bool byVictim = LooksLikeObject(hit.attacker) && FormIdOf(hit.attacker) == victimId;
+	const Blow blow = BlowOnHolder(byVictim, byWalker);
+	if (blow == Blow::Helper) {
+		ReleaseHolder(v->g, refId);
+		PersonLetGo(refId, LetGo::Helped, victimId);
+	} else if (blow == Blow::Own && OnStruck(v->g, *g_settings, refId)) {
+		PersonLetGo(refId, LetGo::Struck, victimId);
+	}
+}
+
 void HandleHit(const PendingHit& hit, UInt32 player) {
 	if (hit.target == player && LooksLikeObject(hit.attacker) && g_services.isWalker(hit.attacker) &&
 	    !g_services.dead(hit.attacker)) {
@@ -404,7 +524,8 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 		Arm arm = Arm::None;
 		// 4.20.1: a disguised player is not grabbed (designed 2026-11-05) -
 		// nor one in the Daedric set while the walkers are the Daedra's allies.
-		if (WalkersFooledNow()) {
+		// 4.25: a walker holding a person holds no one else.
+		if (WalkersFooledNow() || VictimHeldBy(g_people, refId) != 0) {
 			return;
 		}
 		const UInt32 roll = g_services.roll() % 100;
@@ -442,7 +563,7 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 		const bool played = PlayIdle(hit.attacker, kHold);
 		PlayShock(player);
 		UpdateNeeded(player);
-		Say(g_state.count >= 2 ? GrabSay::Rooted : GrabSay::Grabbed, arm, 0);
+		Say(g_state.count >= 2 ? GrabSay::Rooted : GrabSay::Grabbed, arm, g_state.count);
 		g_services.log("Grab: the grabbing hit took %.1f health - given back: %d", taken, givenBack ? 1 : 0);
 		g_services.log("Grab: walker %08X holds the player's %s arm (it stood on the %s, rolled %u of %u; the hold "
 		               "played: %d; the forearm %.0f units from its shoulder%s); %u hold, the player %s; bites so far "
@@ -453,18 +574,13 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 		SendState();
 		return;
 	}
-	if (hit.attacker == player && LooksLikeObject(hit.target)) {
-		const UInt32 refId = FormIdOf(hit.target);
-		if (!Holds(g_state, refId)) {
-			return;
-		}
-		if (OnStruck(g_state, *g_settings, refId)) {
-			LetGoOf(refId, LetGo::Struck);
-			SendState();
-			return;
-		}
-		g_services.log("Grab: the player strikes holder %08X - not yet free (StruggleHits %u)", refId,
-		               g_settings->struggleHits);
+	if (hit.target != player && LooksLikeObject(hit.target) && LooksLikeObject(hit.attacker) &&
+	    g_services.isWalker(hit.attacker) && !g_services.dead(hit.attacker) && !g_services.isWalker(hit.target)) {
+		GrabPerson(hit);
+		return;
+	}
+	if (LooksLikeObject(hit.target)) {
+		StrikeHolder(hit, player);
 	}
 }
 
@@ -494,9 +610,9 @@ void Bite(const GrabEvent& ev, UInt32 player) {
 		engine::DirectModAV2(player, kAvHealth, -static_cast<int>(take));
 		done = true;
 	}
-	g_services.log("Grab: walker %08X bites the player's %s arm - bite %u of %u%s; health %.1f of %.0f, %s%s (\"%s\" "
+	g_services.log("Grab: walker %08X bites the player's %s%s - bite %u of %u%s; health %.1f of %.0f, %s%s (\"%s\" "
 	               "handed to xOBSE: %d)",
-	               ev.refId, ArmName(ev.arm), ev.biteNumber, g_settings->bitesToDie, ev.lethal ? ", the last" : "",
+	               ev.refId, ArmName(ev.arm), ev.arm == Arm::Body ? "" : " arm", ev.biteNumber, g_settings->bitesToDie, ev.lethal ? ", the last" : "",
 	               now, base, kills ? "it kills" : "taken ", kills ? "" : (take >= 1.0f ? "some" : "nothing"),
 	               kills || take >= 1.0f ? line : "-", done ? 1 : 0);
 	if (!kills && take >= 1.0f) {
@@ -507,13 +623,25 @@ void Bite(const GrabEvent& ev, UInt32 player) {
 
 // The test switch: the nearest walker moved before the player (the player's
 // heading, 62 units on: the grip's hands about 45 ahead of it meet the body), turned to face the player, and grabbing as at a hit.
+void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k);
+
+// 4.25: TestGrabHolders walkers at once, the k-th at TestHolderAngle(k).
 void TestGrab(UInt32 player) {
-	const UInt32 walker = g_services.nearestWalker != nullptr ? g_services.nearestWalker(4000.0f) : 0;
-	if (walker == 0) {
-		g_services.log("Grab: test - no living walker within 4000 units");
-		return;
+	UInt32 taken[kGrabMostHolders] = {};
+	const UInt32 want = TestHoldersOf(*g_settings);
+	for (UInt32 k = 0; k < want; ++k) {
+		const UInt32 walker = g_services.nearestWalker != nullptr ? g_services.nearestWalker(4000.0f, taken, k) : 0;
+		if (walker == 0) {
+			g_services.log("Grab: test - no living walker within 4000 units (%u of %u placed)", k, want);
+			return;
+		}
+		taken[k] = FormIdOf(walker);
+		TestGrabOne(player, walker, k);
 	}
-	const float heading = FloatAt(player + kRefRotZOffset);
+}
+
+void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
+	const float heading = FloatAt(player + kRefRotZOffset) + TestHolderAngle(k) / 57.29578f;
 	char line[96];
 	std::snprintf(line, sizeof(line), "MoveTo player %.0f %.0f 0", 62.0f * std::sin(heading), 62.0f * std::cos(heading));
 	bool moved = g_services.console(walker, line);
@@ -521,9 +649,10 @@ void TestGrab(UInt32 player) {
 	bool turned = g_services.console(walker, line);
 	const UInt32 refId = FormIdOf(walker);
 	Arm arm = Arm::None;
-	const GrabRefusal r = TryGrab(g_state, *g_settings, refId, Arm::Right, 0, &arm);
+	const Arm side = k == 0 ? Arm::Right : SideOf(FloatAt(player + kRefRotZOffset), std::sin(heading), std::cos(heading));
+	const GrabRefusal r = TryGrab(g_state, *g_settings, refId, side, 0, &arm);
 	// In VR at OBVR's forearm, 30 units ahead of it - the test grab may jump.
-	const Forearm* f = r == GrabRefusal::None ? FreshForearm(arm) : nullptr;
+	const Forearm* f = r == GrabRefusal::None && k == 0 && HasForearm(arm) ? FreshForearm(arm) : nullptr;
 	float x = 0.0f;
 	float y = 0.0f;
 	float face = 0.0f;
@@ -535,12 +664,148 @@ void TestGrab(UInt32 player) {
 		turned = g_services.console(walker, line);
 	}
 	const bool played = r == GrabRefusal::None && PlayIdle(walker, kHold);
-	g_services.log("Grab: test - walker %08X moved before the player (%d) and turned to face it (%d): %s the %s arm "
-	               "(the hold played: %d)",
-	               refId, moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm), played ? 1 : 0);
+	UpdateNeeded(player);
+	g_services.log("Grab: test - walker %08X moved to the player at %.0f degrees (%d) and turned to face it (%d): %s "
+	               "the %s (the hold played: %d); %u hold the player, %u presses or %u strokes to break free",
+	               refId, TestHolderAngle(k), moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm), played ? 1 : 0,
+	               g_state.count, g_needed, g_shakeNeeded);
 	if (r == GrabRefusal::None) {
 		PlayShock(player);
 		SendState();
+	}
+}
+
+// 4.25's test switch: the nearest walker moved before the person nearest the
+// player, turned to it, grabbing as at a hit.
+void TestGrabPerson() {
+	const UInt32 person = g_services.nearestPerson != nullptr ? g_services.nearestPerson(4000.0f) : 0;
+	const UInt32 walker = g_services.nearestWalker != nullptr ? g_services.nearestWalker(4000.0f, nullptr, 0) : 0;
+	if (person == 0 || walker == 0) {
+		g_services.log("Grab: people's test - %s within 4000 units", person == 0 ? "no person" : "no living walker");
+		return;
+	}
+	const float heading = FloatAt(person + kRefRotZOffset);
+	char line[96];
+	std::snprintf(line, sizeof(line), "MoveTo %08X %.0f %.0f 0", FormIdOf(person), 62.0f * std::sin(heading),
+	              62.0f * std::cos(heading));
+	const bool moved = g_services.console(walker, line);
+	std::snprintf(line, sizeof(line), "SetAngle z %.1f", heading * 57.29578f + 180.0f);
+	const bool turned = g_services.console(walker, line);
+	const UInt32 victimId = FormIdOf(person);
+	HeldPerson* v = AddVictim(g_people, victimId, g_services.essential != nullptr && g_services.essential(person));
+	Arm arm = Arm::None;
+	const GrabRefusal r = v != nullptr ? TryGrab(v->g, *g_settings, FormIdOf(walker), Arm::Right, 0, &arm, true)
+	                                   : GrabRefusal::Full;
+	const bool played = r == GrabRefusal::None && PlayIdle(walker, kHold);
+	g_services.log("Grab: people's test - walker %08X moved before %08X (%d), turned to it (%d): %s the %s (the hold "
+	               "played: %d)%s",
+	               FormIdOf(walker), victimId, moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm), played ? 1 : 0,
+	               v != nullptr && v->essential ? " - essential" : "");
+	if (v != nullptr && VictimDone(*v)) {
+		RemoveVictim(g_people, victimId);
+	}
+}
+
+// 4.25: a bite on a person - damage, or the last: it dies (and rises as the
+// dead do), or an essential one is let go.
+bool BitePerson(HeldPerson& v, UInt32 victim, const GrabEvent& ev) {
+	const UInt32 holder = LookupForm(ev.refId);
+	if (LooksLikeObject(holder)) {
+		PlayIdle(holder, kBite);
+	}
+	if (HolderAnim* a = AnimOf(ev.refId)) {
+		a->biteLeft = kBiteAnimSeconds;
+	}
+	const PersonBite outcome = PersonBiteOutcome(ev.lethal, v.essential);
+	const float now = HealthOf(victim);
+	bool kills = false;
+	float take = 0.0f;
+	bool done = false;
+	if (outcome == PersonBite::Kill) {
+		char line[64];
+		std::snprintf(line, sizeof(line), "Kill %08X", ev.refId);
+		done = g_services.console(victim, line);
+	} else if (outcome == PersonBite::Damage) {
+		take = BiteDamage(*g_settings, BaseHealthOf(victim), now, false, false, &kills);
+		if (take >= 1.0f) {
+			engine::DirectModAV2(victim, kAvHealth, -static_cast<int>(take));
+			done = true;
+		}
+	}
+	if (g_peopleLines > 0) {
+		--g_peopleLines;
+		g_services.log("Grab: walker %08X bites %08X (%s) at %.0f %.0f - bite %u of %u; health %.1f, %s (done: %d)",
+		               ev.refId, v.refId, ArmName(ev.arm), FloatAt(victim + kRefPositionOffset),
+		               FloatAt(victim + kRefPositionOffset + 4), ev.biteNumber, g_settings->bitesToDie, now,
+		               outcome == PersonBite::Kill ? "it kills"
+		                                           : (outcome == PersonBite::LetGo ? "essential - all let go" : "taken some"),
+		               done ? 1 : 0);
+	}
+	return outcome != PersonBite::Damage;
+}
+
+// 4.25, every frame: each person held - its holders' lets go, the bites, the
+// rooting of holders and person.
+void StepPeople(float dt) {
+	if (!g_settings->people && g_people.count > 0) {
+		while (g_people.count > 0) {
+			ReleasePerson(g_people.victims[0].refId, LetGo::SwitchedOff);
+		}
+		return;
+	}
+	for (UInt32 k = g_people.count; k > 0; --k) {
+		HeldPerson& v = g_people.victims[k - 1];
+		const UInt32 victimId = v.refId;
+		const UInt32 victim = LookupForm(victimId);
+		const bool found = LooksLikeObject(victim) && Read(victim + kRefNiNodeOffset) != 0;
+		if (!found || g_services.dead(victim)) {
+			ReleasePerson(victimId, LetGo::VictimDown);
+			continue;
+		}
+		const float px = FloatAt(victim + kRefPositionOffset);
+		const float py = FloatAt(victim + kRefPositionOffset + 4);
+		HolderView views[kGrabMostHolders];
+		for (UInt32 i = 0; i < v.g.count; ++i) {
+			const UInt32 actor = LookupForm(v.g.holders[i].refId);
+			const bool here = LooksLikeObject(actor) && Read(actor + kRefNiNodeOffset) != 0;
+			views[i].found = here;
+			views[i].dead = here && g_services.dead(actor);
+			const float hx = here ? FloatAt(actor + kRefPositionOffset) - px : 0.0f;
+			const float hy = here ? FloatAt(actor + kRefPositionOffset + 4) - py : 0.0f;
+			views[i].distance = std::sqrt(hx * hx + hy * hy);
+		}
+		GrabEvent events[8];
+		const UInt32 n = StepGrab(v.g, *g_settings, dt, v.g.count > 0 ? views : nullptr, events, 8);
+		bool ended = false;
+		for (UInt32 i = 0; i < n; ++i) {
+			if (events[i].kind == GrabEvent::Release) {
+				PersonLetGo(events[i].refId, events[i].why, victimId);
+			} else {
+				ended = BitePerson(v, victim, events[i]) || ended;
+			}
+		}
+		if (ended) {
+			ReleasePerson(victimId, LetGo::VictimDown);
+			continue;
+		}
+		if (VictimDone(v)) {
+			RemoveVictim(g_people, victimId);
+			continue;
+		}
+		for (UInt32 i = 0; i < v.g.count; ++i) {
+			const UInt32 actor = LookupForm(v.g.holders[i].refId);
+			const UInt32 process = LooksLikeObject(actor) ? g_services.highProcess(actor) : 0;
+			if (process != 0) {
+				UInt16* const flags = reinterpret_cast<UInt16*>(process + kMovementFlagsOffset);
+				*flags = HolderFlags(*flags);
+			}
+			KeepHolding(v.g.holders[i].refId, dt);
+		}
+		const UInt32 process = v.g.count > 0 ? g_services.highProcess(victim) : 0;
+		if (process != 0) {
+			UInt16* const flags = reinterpret_cast<UInt16*>(process + kMovementFlagsOffset);
+			*flags = HeldPlayerFlags(*flags, PlayerHold::Rooted);
+		}
 	}
 }
 
@@ -688,6 +953,9 @@ void ConfigureGrab(const GrabSettings* settings, const GrabServices& services, o
 	if (g_messaging != nullptr && g_messaging->RegisterListener != nullptr) {
 		listening = g_messaging->RegisterListener(pluginHandle, "OBSE", &OnObseMessage);
 	}
+	g_services.log("Grab: [Grab] People=%d MaxHolders=%u TestGrabHolders=%u TestPeopleGrabSeconds=%.0f",
+	               settings->people ? 1 : 0, settings->maxHolders, settings->testGrabHolders,
+	               settings->testPeopleGrabSeconds);
 	g_services.log("Grab: [Grab] Enabled=%d ChancePercent=%u BitesToDie=%u BiteSeconds=%.1f BiteHealthPercent=%u "
 	               "StruggleHits=%u TearFreeDistance=%.0f BiteResetSeconds=%.0f TestGrabSeconds=%.0f StrugglePresses=%u "
 	               "StruggleCrowdStep=%.2f StruggleCrowdMost=%.1f StruggleCrowdRadius=%.0f StruggleGapSeconds=%.1f "
@@ -712,7 +980,7 @@ void ConfigureGrabIdles(UInt32 espBase) {
 }
 
 void GrabOnHit(UInt32 target, UInt32 attacker) {
-	if (g_settings == nullptr || !g_settings->enabled || g_hitCount >= 16) {
+	if (g_settings == nullptr || (!g_settings->enabled && !g_settings->people) || g_hitCount >= kHitsMost) {
 		return;
 	}
 	g_hits[g_hitCount++] = PendingHit{target, attacker};
@@ -767,7 +1035,7 @@ void StepGrabInGame(float dt) {
 	if (TestGrabDue(*g_settings, g_testClock, dt, g_state.count > 0)) {
 		TestGrab(player);
 	}
-	HolderView views[kGrabHolders];
+	HolderView views[kGrabMostHolders];
 	const float px = FloatAt(player + kRefPositionOffset);
 	const float py = FloatAt(player + kRefPositionOffset + 4);
 	for (UInt32 i = 0; i < g_state.count; ++i) {
@@ -803,18 +1071,13 @@ void StepGrabInGame(float dt) {
 		SendState();
 	}
 	for (UInt32 i = 0; i < g_state.count; ++i) {
-		HolderAnim* a = AnimOf(g_state.holders[i].refId);
-		if (a == nullptr) {
-			continue;
-		}
-		a->biteLeft -= dt;
-		a->holdClock += dt;
-		if (a->biteLeft <= 0.0f && a->holdClock >= 1.0f) {
-			a->holdClock = 0.0f;
-			PlayIdle(LookupForm(a->refId), kHold);
-		}
+		KeepHolding(g_state.holders[i].refId, dt);
 	}
 	HoldFlags(player, dt);
+	if (TestDue(g_settings->testPeopleGrabSeconds, g_testPeopleClock, dt, g_people.count > 0)) {
+		TestGrabPerson();
+	}
+	StepPeople(dt);
 	StepLunges(player, dt);
 	g_lastHealth = HealthOf(player);
 }
@@ -827,6 +1090,8 @@ void ResetGrabInGame() {
 		g_lungeRefs[slot] = 0;
 	}
 	ResetGrab(g_state);
+	g_people = PeopleGrab{};
+	g_testPeopleClock = 0.0f;
 	g_hitCount = 0;
 	g_freeRequestCount = 0;
 	for (HolderAnim& a : g_anims) {

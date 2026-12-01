@@ -6340,7 +6340,7 @@ INI write and a LINK switch. Sonnet 5.5 high: ordinary code on a call
 that works today; the risk is the box at the start of a game (it must
 not open over the race menu or OBVR's onboarding) and the text length.
 
-### 4.25 Grabbed together: walkers grab people, and many hold at once - `[Grab] People=1`, `MaxHolders=4` (Nadi, 2026-12-01: "neuer toggle default an für alle modi ... greifen sie auch NPCs und player mit dem neuen griff ... nicht nur einer kann festhalten: mehrere ... umso mehr umso schwerer los zu kommen"; designed with Nadi 2026-12-01, not built)
+### 4.25 Grabbed together: walkers grab people, and many hold at once - `[Grab] People=1`, `MaxHolders=4` (Nadi, 2026-12-01: "neuer toggle default an für alle modi ... greifen sie auch NPCs und player mit dem neuen griff ... nicht nur einer kann festhalten: mehrere ... umso mehr umso schwerer los zu kommen"; designed with Nadi 2026-12-01, BUILT 2026-12-01, harness PASS, headset open)
 
 What: walkers still fight as now, but a landed hit may grab a person as it
 grabs the player (4.19), and the bite comes later. More than two walkers can
@@ -6438,6 +6438,63 @@ auf einen halter entfernt diesen! aber nur diesen einen 5. ok nein"):**
 5. Only people are grabbed, no creatures (they do not rise).
 
 4.25 is designed in full; nothing open.
+
+**Built 2026-12-01** (Nadi: "go"; `GrabLogic.h`, `Grab.cpp`, `Rise.cpp`,
+`LinkLogic.h`):
+- `GrabLogic.h`: `Arm::Body`; `ArmFor` takes the arms first, then the body
+  while fewer than `MaxHolders` (held to 1..4) hold; refusal `Full`.
+  `TryGrab(..., person)` asks `People` for a person, `Enabled` for the
+  player - two switches apart. A table of held people (`PeopleGrab`, 8
+  victims, each its own `GrabState`), `VictimDone` when nobody holds and the
+  bites are forgotten, `PersonBiteOutcome` (damage, kill, or let an essential
+  one go), `BlowOnHolder` (own, helper, a walker's: nothing). The struggle's
+  crowd counts each holder beyond the first twice
+  (`max(near, holders) + holders - 1`).
+- Who is grabbed: a living person of a playable race, no walker, not the
+  player (`GrabbablePerson`, the rise's own rule of who rises - so a
+  Dremora is not grabbed; my reading of point 5).
+- 'WGRB' carries the arms' holders only: OBVR's parser refuses more than two
+  holders or another arm (`WalkersShake.h` ParseWalkersHolds, read
+  2026-12-01). 'WGBT' carries arm 3 for a body holder's bite; OBVR refuses it
+  until it takes the 3 (told OBVR 2026-12-01, OBVR put it to Nadi).
+- A walker holds one victim at a time, the player or a person.
+- LINK: "Walkers grab people" (247) and "Grab: walkers holding at once"
+  (248, 1..4) under the header "Grabbed - people and crowds", version 53.
+  The CFG passed 128 KB with 249 settings: Rise.cpp's buffer is 256 KB now
+  (LinkLogicTest's size check failed first - without it LINK's files would
+  not have been written).
+- INI only, test switches: `TestGrabHolders` (1..4, the test grab brings that
+  many walkers - before the player, right, left, behind) and
+  `TestPeopleGrabSeconds` (the nearest walker moved before the person
+  nearest the player, grabbing him).
+- Tests: `GrabLogicTest` (many holders, the bites adding up, OBVR's message,
+  the crowd weight, people, the table, the bite's outcome, the blows, the
+  test switches), `LinkLogicTest` (the two rows) - all unit tests PASS.
+
+**Seen in the game** (Linux, headless, god mode, 2026-12-01,
+`tools/grab-together-harness.sh`):
+- `grab-crowd` (20261201-121302, filmed 121759, both PASS): four walkers
+  moved in - "grabbed the right ... 1 hold", "the left ... 2 hold", "the
+  body ... 3 hold", "the body ... 4 hold"; presses to break free 8, 10, 12,
+  12 (strokes 12, 15, 18, 18); the stick pulled back: "moved 0 units" each
+  second; three bites (right arm, body, body), the third "the last", every
+  holder let go. The films (rec-*.mp4) show the walkers close around the
+  camera in the hold.
+- `grab-people` (121420 with the combat AI on; 121605 and filmed 121947
+  with `tcai`): AI on - one bite, then the bandit cut his holder down and
+  was free ("cut down"). AI off - three bites 4 s apart at the same spot
+  (329 -1077 each time), health 190, 152, 114, "it kills", the bandit's
+  death with the walker as killer, and 30 s later his rise as a walker.
+- **Not seen / open:** whether a fighting person stays rooted (with `tcai`
+  he stood still anyway); a helper's blow (the harness cannot aim one; unit
+  flows only); an essential person; the look - in the pictures the walker
+  stands beside the bandit at about an arm's length, arms raised, not on
+  him (the hold pose is made for the player, 4.19); OBVR's body-bite flash.
+  In both crowd runs one holder died with no killer named and rose again
+  (4.17) - cause not found; the Kill console line on a person returned 0
+  though the person died by it.
+
+Cost as estimated: medium. Headset and Windows not tried.
 
 ## State-change audit (2026-11-28)
 

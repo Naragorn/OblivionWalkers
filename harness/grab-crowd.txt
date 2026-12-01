@@ -1,0 +1,59 @@
+# Grabbed together, many holders (docs/walkers-spec.md 4.25; Nadi,
+# 2026-12-01: "nicht nur einer kann festhalten: mehrere ... umzingelt und
+# grabbed: safer tot"). Four walkers placed around the player in god mode;
+# the run's plugin INI (tools/grab-together-harness.sh crowd) has [Grab]
+# TestGrabSeconds=6, TestGrabHolders=4, ChancePercent=100: 6 s after the
+# placing the four nearest walkers are moved to the player - before it,
+# right, left, behind - and each grabs as at a hit. The log should read
+# "4 hold the player", the arms then the body twice, the presses to break
+# free 12 (four holders, the crowd at its most), then three bites at about
+# the same moment, the third the last ("the player is down"; god mode leaves
+# a point) and every holder letting go. The stick pulls back meanwhile: the
+# player must stay where it is ("moved 0 units").
+#
+# Runs on OBVR's harness through tools/grab-together-harness.sh crowd.
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Render MonitorMenusOnly=0
+console-at ready tgm
+console-at ready player.setangle z 0
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 0
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 1
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 2
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 3
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 1
+mark placed
+wait 5
+mark grab-0
+wait 1
+mark grab-1
+wait 1
+mark hold-1
+left stick 0 -1
+wait 1
+mark hold-2
+wait 1
+mark hold-3
+wait 1
+mark hold-4
+wait 1
+mark bite-1
+wait 1
+mark bite-2
+left stick 0 0
+wait 1
+mark after-1
+wait 2
+mark after-2
+wait 2
+mark end

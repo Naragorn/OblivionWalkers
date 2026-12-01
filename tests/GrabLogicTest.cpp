@@ -56,8 +56,10 @@ void TestGrab() {
 	Check(walkers::TryGrab(g, s, 0xFF000A02, Arm::Right, 10, &arm) == GrabRefusal::None && arm == Arm::Left &&
 	          g.count == 2,
 	      "a second walker on the held right side: it takes the free left arm");
-	Check(walkers::TryGrab(g, s, 0xFF000A03, Arm::Left, 0, &arm) == GrabRefusal::BothArmsHeld && g.count == 2,
-	      "a third: both arms held, no grab (no walker at the neck, Nadi 2026-10-28)");
+	GrabSettings two = s;
+	two.maxHolders = 2;
+	Check(walkers::TryGrab(g, two, 0xFF000A03, Arm::Left, 0, &arm) == GrabRefusal::Full && g.count == 2,
+	      "MaxHolders 2, a third: both arms held, no grab (the grab of 2026-10-28)");
 	GrabState fresh;
 	Check(GrabSettings{}.chancePercent == 66, "ChancePercent 66 by default (Nadi, 2026-11-04)");
 	Check(walkers::TryGrab(fresh, s, 0xFF000A04, Arm::Left, 66, &arm) == GrabRefusal::NotRolled && fresh.count == 0,
@@ -80,8 +82,9 @@ void TestGrab() {
 	GrabState odd;
 	Check(walkers::TryGrab(odd, s, 0, Arm::Left, 0, &arm) == GrabRefusal::NoWalker && odd.count == 0,
 	      "no reference: nothing");
-	Check(walkers::ArmFor(g, Arm::Right) == Arm::None && walkers::ArmFor(GrabState{}, Arm::None) == Arm::Right,
-	      "no free arm: none; no side known: the right");
+	Check(walkers::ArmFor(g, Arm::Right, 2) == Arm::None && walkers::ArmFor(GrabState{}, Arm::None, 4) == Arm::Right,
+	      "no free arm and no room for more: none; no side known: the right");
+	Check(walkers::ArmFor(g, Arm::Right, 4) == Arm::Body, "both arms held, room for more: the body");
 }
 
 void TestHold() {
@@ -310,6 +313,20 @@ void TestTestGrab() {
 	      "TestGrabSeconds 5: due after 5 s free, the clock from 0 again");
 	Check(!walkers::TestGrabDue(s, clock, 6.0f, true) && clock == 0.0f, "while a walker holds: never, the clock stands at 0");
 	Check(walkers::TestGrabDue(s, clock, 5.0f, false), "free again for 5 s: due again");
+	float people = 0.0f;
+	Check(!walkers::TestDue(0.0f, people, 9.0f, false), "the people's test switch 0: never");
+	Check(!walkers::TestDue(3.0f, people, 2.0f, false) && walkers::TestDue(3.0f, people, 1.0f, false),
+	      "the people's test switch 3: due after 3 s with nobody held");
+	GrabSettings t;
+	Check(walkers::TestHoldersOf(t) == 1, "TestGrabHolders 1 by default: one walker as before");
+	t.testGrabHolders = 0;
+	Check(walkers::TestHoldersOf(t) == 1, "0: held as 1");
+	t.testGrabHolders = 7;
+	Check(walkers::TestHoldersOf(t) == 4, "7: held as 4");
+	Check(walkers::TestHolderAngle(0) == 0.0f && walkers::TestHolderAngle(1) == 50.0f &&
+	          walkers::TestHolderAngle(2) == -50.0f && walkers::TestHolderAngle(3) == 180.0f &&
+	          walkers::TestHolderAngle(9) == 0.0f,
+	      "the test's walkers stand before the player, right, left, behind");
 }
 
 void TestStruggle() {
@@ -505,6 +522,9 @@ void TestTexts() {
 	Check(walkers::GrabText(walkers::GrabSay::Rooted, Arm::Right, 0, 6, s, text, sizeof(text)) &&
 	          std::strcmp(text, "Two walkers hold you - you cannot move!") == 0,
 	      "the second: rooted");
+	Check(walkers::GrabText(walkers::GrabSay::Rooted, Arm::Body, 4, 6, s, text, sizeof(text)) &&
+	          std::strcmp(text, "4 walkers hold you - you cannot move!") == 0,
+	      "more than two (4.25): how many hold");
 	Check(walkers::GrabText(walkers::GrabSay::Bitten, Arm::Left, 2, 6, s, text, sizeof(text)) &&
 	          std::strcmp(text, "Bitten! (2 of 3)") == 0,
 	      "a bite: which of how many");
@@ -530,6 +550,7 @@ void TestTexts() {
 	Check(walkers::SayFor(LetGo::Struck) == walkers::GrabSay::Free && walkers::SayFor(LetGo::Struggled) == walkers::GrabSay::Free &&
 	          walkers::SayFor(LetGo::TornFree) == walkers::GrabSay::Free && walkers::SayFor(LetGo::Asked) == walkers::GrabSay::Free &&
 	          walkers::SayFor(LetGo::Shaken) == walkers::GrabSay::Free &&
+	          walkers::SayFor(LetGo::Helped) == walkers::GrabSay::Free &&
 	          walkers::SayFor(LetGo::Dead) == walkers::GrabSay::None &&
 	          walkers::SayFor(LetGo::PlayerDown) == walkers::GrabSay::None,
 	      "free said when the player broke free; a holder cut down or the player down: nothing more");
@@ -545,8 +566,160 @@ void TestRefusalNames() {
 	          std::strcmp(walkers::LetGoName(LetGo::Shaken), "shaken off") == 0 &&
 	          std::strcmp(walkers::LetGoName(LetGo::Asked), "freed by OBVR") == 0 &&
 	          std::strcmp(walkers::ArmName(Arm::Left), "left") == 0 &&
-	          std::strcmp(walkers::RefusalName(GrabRefusal::BothArmsHeld), "both arms held") == 0,
+	          std::strcmp(walkers::RefusalName(GrabRefusal::Full), "held by as many as may hold") == 0 &&
+	          std::strcmp(walkers::LetGoName(LetGo::Helped), "struck off by a helper") == 0 &&
+	          std::strcmp(walkers::LetGoName(LetGo::VictimDown), "the one it held is down") == 0 &&
+	          std::strcmp(walkers::ArmName(Arm::Body), "body") == 0,
 	      "each reason has its words");
+}
+
+// 4.25 (Nadi, 2026-12-01): up to MaxHolders hold one victim, the third and
+// fourth at the body; their bites add up; a holder counts double in the crowd.
+void TestManyHolders() {
+	std::printf("Many hold at once (4.25)\n");
+	GrabSettings s;
+	Check(s.maxHolders == 4 && s.people, "MaxHolders 4 and People on by default (Nadi, 2026-12-01)");
+	s.chancePercent = 100;
+	GrabState g;
+	Arm arm = Arm::None;
+	walkers::TryGrab(g, s, 0xFF002001, Arm::Right, 0, &arm);
+	walkers::TryGrab(g, s, 0xFF002002, Arm::Right, 0, &arm);
+	Check(walkers::TryGrab(g, s, 0xFF002003, Arm::Left, 0, &arm) == GrabRefusal::None && arm == Arm::Body &&
+	          g.count == 3,
+	      "a third: both arms held, it takes the body");
+	Check(walkers::TryGrab(g, s, 0xFF002004, Arm::Right, 0, &arm) == GrabRefusal::None && arm == Arm::Body &&
+	          g.count == 4,
+	      "a fourth: the body too");
+	Check(walkers::TryGrab(g, s, 0xFF002005, Arm::Right, 0, &arm) == GrabRefusal::Full && g.count == 4,
+	      "a fifth: four hold, no room (MaxHolders 4)");
+	Check(walkers::HolderOn(g, Arm::Body) == 0xFF002003, "the body's first holder is known by its arm");
+	walkers::ReleaseHolder(g, 0xFF002001);
+	Check(walkers::TryGrab(g, s, 0xFF002006, Arm::Left, 0, &arm) == GrabRefusal::None && arm == Arm::Right,
+	      "the right arm let go while the body is held: the next takes the free arm first");
+	GrabSettings one = s;
+	one.maxHolders = 1;
+	GrabState solo;
+	walkers::TryGrab(solo, one, 0xFF002007, Arm::Left, 0, &arm);
+	Check(walkers::TryGrab(solo, one, 0xFF002008, Arm::Right, 0, &arm) == GrabRefusal::Full,
+	      "MaxHolders 1: one holder, no second");
+	GrabSettings odd = s;
+	odd.maxHolders = 0;
+	Check(walkers::MaxHoldersOf(odd) == 1, "MaxHolders 0: held as 1");
+	odd.maxHolders = 9;
+	Check(walkers::MaxHoldersOf(odd) == walkers::kGrabMostHolders && walkers::kGrabMostHolders == 4,
+	      "MaxHolders 9: held as 4, the most the plugin keeps");
+
+	std::printf("Their bites add up\n");
+	GrabState four;
+	for (UInt32 i = 0; i < 4; ++i) {
+		walkers::TryGrab(four, s, 0xFF002010 + i, Arm::Right, 0, &arm);
+	}
+	HolderView views[4] = {Near(), Near(), Near(), Near()};
+	GrabEvent ev[8];
+	const UInt32 n = walkers::StepGrab(four, s, 4.0f, views, ev, 8);
+	Check(n == 3 && ev[2].lethal && four.bites == 3 && four.over,
+	      "four holders, 4 s: three bite at once, the third the last (BitesToDie 3) - surrounded is dead");
+
+	std::printf("To OBVR: only the arms\n");
+	UInt32 words[walkers::kGrabMessageWords];
+	const UInt32 bytes = walkers::GrabMessage(four, words);
+	Check(bytes == 20 && words[0] == 2 && words[2] == 2 && words[4] == 1,
+	      "four hold: OBVR hears the two arms only - its grip knows two forearms (and refuses more than two)");
+	UInt32 bite[walkers::kGrabBiteWords];
+	const GrabEvent body{GrabEvent::Bite, 0xFF002012, Arm::Body, LetGo::Dead, false, 1};
+	Check(walkers::GrabBiteMessage(body, s, bite) == 16 && bite[0] == 3, "a bite from the body: the arm word 3");
+
+	std::printf("A holder counts double in the crowd\n");
+	Check(walkers::StrugglePressesNeeded(s, 1, 100.0f, 100.0f, 1) == 4, "one holder, alone: 4 as before");
+	Check(walkers::StrugglePressesNeeded(s, 2, 100.0f, 100.0f, 2) == 8,
+	      "two holders: 4 x (1 + 0.5 x 2) = 8, two standing near would be 6");
+	Check(walkers::StrugglePressesNeeded(s, 4, 100.0f, 100.0f, 4) == 12, "four holders: the crowd at its most, x3 = 12");
+	GrabSettings wide = s;
+	wide.struggleCrowdMost = 5.0f;
+	Check(walkers::StrugglePressesNeeded(wide, 4, 100.0f, 100.0f, 4) == 16,
+	      "CrowdMost 5: four holders 4 x (1 + 0.5 x 6) = 16");
+	Check(walkers::ShakeStrokesNeeded(s, 2, 100.0f, 100.0f, 2) == 12, "the shake the same way: 6 x 2 = 12");
+	Check(walkers::StrugglePressesNeeded(s, 1, 100.0f, 100.0f, 3) == 12,
+	      "three holders, the walkers near not seen: the holders count still, 1 + 2 + 2 = 5 walkers, x3 = 12");
+
+	std::printf("A lunge only onto an arm\n");
+	Check(walkers::HasForearm(Arm::Left) && walkers::HasForearm(Arm::Right) && !walkers::HasForearm(Arm::Body) &&
+	          !walkers::HasForearm(Arm::None),
+	      "OBVR's forearms: left and right; the body has none - it holds where it stands");
+}
+
+// 4.25: walkers grab people as they grab the player.
+void TestPeople() {
+	std::printf("People grabbed (4.25)\n");
+	GrabSettings s;
+	s.chancePercent = 100;
+	Arm arm = Arm::None;
+	GrabState g;
+	Check(walkers::TryGrab(g, s, 0xFF003001, Arm::Left, 0, &arm, true) == GrabRefusal::None && arm == Arm::Left,
+	      "a walker's hit on a person: held as the player is");
+	GrabSettings noPeople = s;
+	noPeople.people = false;
+	GrabState g2;
+	Check(walkers::TryGrab(g2, noPeople, 0xFF003002, Arm::Left, 0, &arm, true) == GrabRefusal::Off,
+	      "People 0: no person is grabbed");
+	Check(walkers::TryGrab(g2, noPeople, 0xFF003002, Arm::Left, 0, &arm) == GrabRefusal::None,
+	      "People 0: the player still is");
+	GrabSettings noPlayer = s;
+	noPlayer.enabled = false;
+	GrabState g3;
+	Check(walkers::TryGrab(g3, noPlayer, 0xFF003003, Arm::Left, 0, &arm, true) == GrabRefusal::None &&
+	          walkers::TryGrab(g3, noPlayer, 0xFF003004, Arm::Left, 0, &arm) == GrabRefusal::Off,
+	      "Enabled 0: people still, the player not - two switches");
+
+	std::printf("The victims' table\n");
+	walkers::PeopleGrab p;
+	walkers::HeldPerson* a = walkers::AddVictim(p, 0xFF004001, false);
+	Check(a != nullptr && p.count == 1 && walkers::VictimOf(p, 0xFF004001) == a && walkers::VictimOf(p, 0xFF004002) == nullptr,
+	      "a victim added, found by its reference");
+	Check(walkers::AddVictim(p, 0xFF004001, false) == a && p.count == 1, "added again: the same entry");
+	walkers::TryGrab(a->g, s, 0xFF005001, Arm::Right, 0, &arm, true);
+	Check(walkers::VictimHeldBy(p, 0xFF005001) == 0xFF004001 && walkers::VictimHeldBy(p, 0xFF005009) == 0,
+	      "whom a walker holds: its victim; one that holds nobody: 0");
+	for (UInt32 i = 1; i < walkers::kGrabMostVictims; ++i) {
+		walkers::AddVictim(p, 0xFF004001 + i, i == 2);
+	}
+	Check(p.count == walkers::kGrabMostVictims && walkers::AddVictim(p, 0xFF0040FF, false) == nullptr,
+	      "the table full (8): no more victims until one is done");
+	Check(walkers::VictimOf(p, 0xFF004003)->essential, "an essential person is noted");
+	walkers::RemoveVictim(p, 0xFF004002);
+	Check(p.count == walkers::kGrabMostVictims - 1 && walkers::VictimOf(p, 0xFF004002) == nullptr &&
+	          walkers::VictimOf(p, 0xFF004003) != nullptr && walkers::VictimHeldBy(p, 0xFF005001) == 0xFF004001,
+	      "one removed: the others kept");
+
+	std::printf("A victim done\n");
+	walkers::HeldPerson v{};
+	v.refId = 0xFF004100;
+	Check(walkers::VictimDone(v), "nobody holds, no bite: done at once");
+	walkers::TryGrab(v.g, s, 0xFF005100, Arm::Right, 0, &arm, true);
+	Check(!walkers::VictimDone(v), "held: not done");
+	GrabEvent ev[4];
+	HolderView one[1] = {Near()};
+	walkers::StepGrab(v.g, s, 4.0f, one, ev, 4);
+	walkers::ReleaseHolder(v.g, 0xFF005100);
+	Check(!walkers::VictimDone(v), "free, one bite counted: kept while the bites are remembered");
+	walkers::StepGrab(v.g, s, 30.0f, nullptr, ev, 4);
+	Check(walkers::VictimDone(v), "30 s free: the bites forgotten, done");
+
+	std::printf("A person's bite\n");
+	Check(walkers::PersonBiteOutcome(false, false) == walkers::PersonBite::Damage &&
+	          walkers::PersonBiteOutcome(false, true) == walkers::PersonBite::Damage,
+	      "a bite before the last: damage, essential or not");
+	Check(walkers::PersonBiteOutcome(true, false) == walkers::PersonBite::Kill, "the last: it kills, the dead rises");
+	Check(walkers::PersonBiteOutcome(true, true) == walkers::PersonBite::LetGo,
+	      "the last on an essential person: all let go, the person lives (Nadi, 2026-12-01)");
+
+	std::printf("A blow on a holder\n");
+	Check(walkers::BlowOnHolder(true, false) == walkers::Blow::Own, "the victim's own blow: counts toward StruggleHits");
+	Check(walkers::BlowOnHolder(false, false) == walkers::Blow::Helper,
+	      "anyone else's (a guard, a companion, the player for a person): frees that holder at once");
+	Check(walkers::BlowOnHolder(false, true) == walkers::Blow::None,
+	      "another walker's swing: nothing - walkers do not help");
+	Check(walkers::BlowOnHolder(true, true) == walkers::Blow::Own, "the victim counts even were it a walker");
 }
 
 }  // namespace
@@ -582,6 +755,8 @@ int main() {
 	TestHolderSpot();
 	TestTexts();
 	TestRefusalNames();
+	TestManyHolders();
+	TestPeople();
 	std::printf("%s (%d failed)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
 	return g_failures == 0 ? 0 : 1;
 }
