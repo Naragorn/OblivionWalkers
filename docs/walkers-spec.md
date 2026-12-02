@@ -6494,6 +6494,25 @@ auf einen halter entfernt diesen! aber nur diesen einen 5. ok nein"):**
   (4.17) - cause not found; the Kill console line on a person returned 0
   though the person died by it.
 
+**Runs redone 2026-12-02** (Nadi on the films: "auf den vids sehe ich aber nix
+da die camera nach hinten verläuft ... der npc und walker sind auch viel zu
+weit weg ... alles neu"). Cause, read off OBVR.log: the test grab came at
+17.5 s, before the marks; the last bite fell at 21.5 s, and the stick, pulled
+from 21 s, ran the free player 1400 units off (OBVR's "player at" per mark).
+Rooted was right, the films were wrong. Now the scenarios face -x, pitch the
+head down, take `BitesToDie=8` (crowd), time the marks to the grab and pull
+the stick only while held; the people's test walker stands 62 units beyond
+the person, 50 degrees off the camera's line (`BeyondVictim`), retried every
+0.5 s so the bandit has not walked off; the hold log names every holder's
+distance each second.
+- `grab-crowd` 20261202-124747: four holders 49-72 units from the player
+  for 8 s, the player "moved 0 units" every second, the stick pull
+  included; the films show the hands reaching for the arms in front of the
+  camera.
+- `grab-people` 20261202-130006: the bandit 170 units before the camera,
+  three bites at 97 -1589, killed by the walker. In the pictures the two
+  stand nearly on one line from the camera (each eye shows one of them).
+
 Cost as estimated: medium. Headset and Windows not tried.
 
 ## State-change audit (2026-11-28)
