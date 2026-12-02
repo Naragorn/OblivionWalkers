@@ -13,7 +13,7 @@ obvr="${OBVR_DIR:-$root/../OBVR}"
 game="${WALKERS_LINUX_GAME:-$HOME/.local/share/Steam/steamapps/common/Oblivion}"
 ini="$game/Data/OBSE/Plugins/OblivionWalkers.ini"
 case "${1:-}" in
-	crowd) keys='TestGrabSeconds=6\nTestGrabHolders=4\nChancePercent=100' ;;
+	crowd) keys='TestGrabSeconds=6\nTestGrabHolders=4\nChancePercent=100\nBitesToDie=8' ;;
 	people) keys='Enabled=0\nTestPeopleGrabSeconds=6\nChancePercent=100\nStruggleHits=99' ;;
 	*) echo "usage: $0 crowd|people" >&2; exit 2 ;;
 esac

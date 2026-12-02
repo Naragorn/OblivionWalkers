@@ -13,45 +13,56 @@
 # the bandit killed his holder and was free ("cut down").
 #
 # Runs on OBVR's harness through tools/grab-together-harness.sh people.
+#
+# Run 2, 2026-12-02 (Nadi: "der npc und walker sind auch viel zu weit weg um
+# was zu sehen"): the bandit 150 units before the player, the walker moved 62
+# units beyond him on the line from the player, facing him and the camera
+# (GrabLogic.h BeyondVictim); facing -x; the head a little down.
 
 ini Hands Enabled=1
 ini Debug GripTrace=0
 ini Render MonitorMenusOnly=0
 console-at ready tgm
-console-at ready player.setangle z 0
-console-at placed player.placeatme 00069AD1 1 400 0
-console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 600 0
+console-at ready player.setangle z 270
+console-at placed player.placeatme 00069AD1 1 150 0
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 500 0
 console-at placed tcai
 
 expect HandScript: finished
 reject HandScript: WARNING
 
 wait 12
+head yaw 0
+head pitch -10
 right pos 0.20 -0.40 -0.30
 left pos -0.20 -0.40 -0.30
 wait 1
 mark ready
 wait 1
 mark placed
-wait 6
-mark grab
 wait 2
+mark grab-0
+wait 1
+mark grab-1
+wait 1
 mark hold-1
-wait 2
+wait 1
+mark hold-2
+wait 1
 mark bite-1
 wait 2
-mark hold-2
+mark hold-3
 wait 2
 mark bite-2
 wait 2
-mark hold-3
+mark hold-4
 wait 2
 mark bite-3
 wait 3
 mark down
-wait 5
+wait 10
 mark rise-1
-wait 5
+wait 10
 mark rise-2
-wait 5
+wait 10
 mark end

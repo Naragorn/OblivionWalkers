@@ -12,48 +12,62 @@
 # player must stay where it is ("moved 0 units").
 #
 # Runs on OBVR's harness through tools/grab-together-harness.sh crowd.
+#
+# Run 2, 2026-12-02 (Nadi on the films of 2026-12-01: "auf den vids sehe ich
+# aber nix da die camera nach hinten verläuft ... alles neu"): the grab came
+# at 17.5 s, before the marks; the bites were over at 21.5 s and the stick,
+# pulled from 21 s, then ran the free player 1400 units away - the films
+# show the hall receding. Now: facing -x (the wall 120 units to the right of
+# heading 0 is behind), the head pitched down so the hands and the holders
+# are in the picture, BitesToDie=8 in the run's INI so the hold lasts some
+# 8 s, marks from 16 s every second, the stick pulled only from 19 to 20.5 s
+# while held (the player must not move), never after.
 
 ini Hands Enabled=1
 ini Debug GripTrace=0
 ini Render MonitorMenusOnly=0
 console-at ready tgm
-console-at ready player.setangle z 0
+console-at ready player.setangle z 270
 console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 0
-console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 1
 console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 2
 console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 3
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 400 0
 
 expect HandScript: finished
 reject HandScript: WARNING
 
 wait 12
-right pos 0.20 -0.40 -0.30
-left pos -0.20 -0.40 -0.30
+head yaw 0
+head pitch -25
+right pos 0.25 -0.40 -0.35
+left pos -0.25 -0.40 -0.35
 wait 1
 mark ready
 wait 1
 mark placed
-wait 5
+wait 2
 mark grab-0
 wait 1
 mark grab-1
 wait 1
 mark hold-1
-left stick 0 -1
 wait 1
 mark hold-2
+left stick 0 -1
+wait 1.5
+left stick 0 0
+mark pulled
 wait 1
 mark hold-3
 wait 1
 mark hold-4
 wait 1
-mark bite-1
+mark hold-5
 wait 1
-mark bite-2
-left stick 0 0
+mark hold-6
 wait 1
-mark after-1
-wait 2
-mark after-2
+mark hold-7
+wait 1
+mark hold-8
 wait 2
 mark end

@@ -684,12 +684,20 @@ void TestGrabPerson() {
 		g_services.log("Grab: people's test - %s within 4000 units", person == 0 ? "no person" : "no living walker");
 		return;
 	}
-	const float heading = FloatAt(person + kRefRotZOffset);
+	const UInt32 player = Player();
+	float dx = 0.0f;
+	float dy = 0.0f;
+	float face = 0.0f;
+	if (!LooksLikeObject(player) ||
+	    !BeyondVictim(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
+	                  FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4), 62.0f, dx, dy, face)) {
+		g_services.log("Grab: people's test - the person stands on the player's spot, no walker placed");
+		return;
+	}
 	char line[96];
-	std::snprintf(line, sizeof(line), "MoveTo %08X %.0f %.0f 0", FormIdOf(person), 62.0f * std::sin(heading),
-	              62.0f * std::cos(heading));
+	std::snprintf(line, sizeof(line), "MoveTo %08X %.0f %.0f 0", FormIdOf(person), dx, dy);
 	const bool moved = g_services.console(walker, line);
-	std::snprintf(line, sizeof(line), "SetAngle z %.1f", heading * 57.29578f + 180.0f);
+	std::snprintf(line, sizeof(line), "SetAngle z %.1f", face);
 	const bool turned = g_services.console(walker, line);
 	const UInt32 victimId = FormIdOf(person);
 	HeldPerson* v = AddVictim(g_people, victimId, g_services.essential != nullptr && g_services.essential(person));
@@ -920,9 +928,21 @@ void HoldFlags(UInt32 player, float dt) {
 		const float moved = std::sqrt((x - g_moveX) * (x - g_moveX) + (y - g_moveY) * (y - g_moveY));
 		if (g_moveLines > 0) {
 			--g_moveLines;
-			g_services.log("Grab: the player %s moved %.0f units in the last %.1f s (flags now %04X)", HoldName(hold),
-			               moved, g_moveClock,
-			               process != 0 ? *reinterpret_cast<UInt16*>(process + kMovementFlagsOffset) : 0);
+			// 4.25: how far each holder stands from the player now - a holder
+			// that drifts off holds in the log only.
+			char apart[64] = "";
+			UInt32 used = 0;
+			for (UInt32 i = 0; i < g_state.count && used + 8 < sizeof(apart); ++i) {
+				const UInt32 actor = LookupForm(g_state.holders[i].refId);
+				const float hx = LooksLikeObject(actor) ? FloatAt(actor + kRefPositionOffset) - x : 0.0f;
+				const float hy = LooksLikeObject(actor) ? FloatAt(actor + kRefPositionOffset + 4) - y : 0.0f;
+				used += static_cast<UInt32>(std::snprintf(apart + used, sizeof(apart) - used, "%s%.0f", i == 0 ? "" : ", ",
+				                                          std::sqrt(hx * hx + hy * hy)));
+			}
+			g_services.log("Grab: the player %s moved %.0f units in the last %.1f s (flags now %04X); the holders %s units "
+			               "away",
+			               HoldName(hold), moved, g_moveClock,
+			               process != 0 ? *reinterpret_cast<UInt16*>(process + kMovementFlagsOffset) : 0, apart);
 		}
 		g_moveClock = 0.0f;
 		g_moveX = x;

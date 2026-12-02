@@ -327,6 +327,17 @@ void TestTestGrab() {
 	          walkers::TestHolderAngle(2) == -50.0f && walkers::TestHolderAngle(3) == 180.0f &&
 	          walkers::TestHolderAngle(9) == 0.0f,
 	      "the test's walkers stand before the player, right, left, behind");
+	float ox = 0.0f;
+	float oy = 0.0f;
+	float face = 0.0f;
+	Check(walkers::BeyondVictim(0.0f, 0.0f, 0.0f, 150.0f, 62.0f, ox, oy, face) && std::fabs(ox) < 0.01f &&
+	          std::fabs(oy - 62.0f) < 0.01f && std::fabs(face - 180.0f) < 0.01f,
+	      "the people's test walker: 62 beyond the person, seen from the player, facing back at it (the camera)");
+	Check(walkers::BeyondVictim(0.0f, 0.0f, -150.0f, 0.0f, 62.0f, ox, oy, face) && std::fabs(ox + 62.0f) < 0.01f &&
+	          std::fabs(oy) < 0.01f && std::fabs(face - 90.0f) < 0.01f,
+	      "a person to the west: the walker west of him, facing east");
+	Check(!walkers::BeyondVictim(5.0f, 5.0f, 5.0f, 5.0f, 62.0f, ox, oy, face),
+	      "the person on the player's spot: no direction, no placing");
 }
 
 void TestStruggle() {
