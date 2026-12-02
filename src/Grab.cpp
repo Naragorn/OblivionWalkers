@@ -565,10 +565,10 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 		UpdateNeeded(player);
 		Say(g_state.count >= 2 ? GrabSay::Rooted : GrabSay::Grabbed, arm, g_state.count);
 		g_services.log("Grab: the grabbing hit took %.1f health - given back: %d", taken, givenBack ? 1 : 0);
-		g_services.log("Grab: walker %08X holds the player's %s arm (it stood on the %s, rolled %u of %u; the hold "
+		g_services.log("Grab: walker %08X holds the player's %s%s (it stood on the %s, rolled %u of %u; the hold "
 		               "played: %d; the forearm %.0f units from its shoulder%s); %u hold, the player %s; bites so far "
 		               "%u of %u",
-		               refId, ArmName(arm), ArmName(side), roll, g_settings->chancePercent, played ? 1 : 0, distance,
+		               refId, ArmName(arm), arm == Arm::Body ? "" : " arm", ArmName(side), roll, g_settings->chancePercent, played ? 1 : 0, distance,
 		               lunged ? ", lunging in" : (distance < 0.0f ? " - not known, flat" : ""),
 		               g_state.count, HoldName(HoldOf(g_state)), g_state.bites, g_settings->bitesToDie);
 		SendState();
@@ -690,7 +690,8 @@ void TestGrabPerson() {
 	float face = 0.0f;
 	if (!LooksLikeObject(player) ||
 	    !BeyondVictim(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
-	                  FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4), 62.0f, dx, dy, face)) {
+	                  FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4), 62.0f, 50.0f, dx, dy,
+	                  face)) {
 		g_services.log("Grab: people's test - the person stands on the player's spot, no walker placed");
 		return;
 	}

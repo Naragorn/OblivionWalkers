@@ -152,19 +152,26 @@ inline float TestHolderAngle(UInt32 k) {
 // beyond him on the line from the player (px, py), turned to face him - so
 // the camera sees the walker's face over the person's shoulder (Nadi,
 // 2026-12-02: "der npc und walker sind auch viel zu weit weg um was zu
-// sehen"). False when the two stand on one spot.
-inline bool BeyondVictim(float px, float py, float vx, float vy, float units, float& dx, float& dy,
-                         float& faceDegrees) {
-	const float lx = vx - px;
-	const float ly = vy - py;
-	const float length = std::sqrt(lx * lx + ly * ly);
+// sehen"). `sideDegrees` turns the spot off that line (clockwise seen from
+// above), so the person does not hide the walker (run 2026-12-02 12:52: on
+// the line itself the bandit covered it). False when the two stand on one
+// spot.
+inline bool BeyondVictim(float px, float py, float vx, float vy, float units, float sideDegrees, float& dx,
+                         float& dy, float& faceDegrees) {
+	const float lx0 = vx - px;
+	const float ly0 = vy - py;
+	const float length = std::sqrt(lx0 * lx0 + ly0 * ly0);
 	if (length < 1.0f) {
 		return false;
 	}
-	dx = lx / length * units;
-	dy = ly / length * units;
+	// Clockwise by sideDegrees in Oblivion's frame (heading 0 = +y, 90 = +x).
+	const float a = sideDegrees / 57.29578f;
+	const float lx = (lx0 * std::cos(a) + ly0 * std::sin(a)) / length;
+	const float ly = (-lx0 * std::sin(a) + ly0 * std::cos(a)) / length;
+	dx = lx * units;
+	dy = ly * units;
 	// Oblivion's z angle: 0 looks along +y, 90 along +x; the walker looks
-	// back along -(lx, ly).
+	// back along -(lx, ly), at the person.
 	float face = std::atan2(-lx, -ly) * 57.29578f;
 	faceDegrees = face < 0.0f ? face + 360.0f : face;
 	return true;

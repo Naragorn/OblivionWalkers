@@ -3,7 +3,7 @@
 # bandit (00069AD1) and a walker placed before the player in god mode; the
 # run's plugin INI (tools/grab-together-harness.sh people) has [Grab]
 # Enabled=0 (the player is not grabbed - the two switches apart),
-# TestPeopleGrabSeconds=6, ChancePercent=100 and StruggleHits=99 (the
+# TestPeopleGrabSeconds=0.5 (since 2026-12-02: at 6 and 2 the bandit had walked 200-360 units off first), ChancePercent=100 and StruggleHits=99 (the
 # bandit's own blows do not free him, so the bites run out): 6 s after the
 # placing the nearest walker is moved before the bandit and grabs him. The
 # log should read the grab, three bites 4 s apart at the same place (the
