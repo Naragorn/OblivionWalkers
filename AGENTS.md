@@ -49,3 +49,9 @@ This repository has a generated `openwiki/` evidence index. It is optional just-
 The scheduled OpenWiki GitHub Actions workflow refreshes the repository wiki. Do not hand-edit generated OpenWiki pages unless explicitly asked; prefer updating source code/docs and letting OpenWiki regenerate.
 
 <!-- OPENWIKI:END -->
+
+## Two working copies (since 2026-12-02)
+
+- Linux works in `~/Projects/OblivionWalkers` (btrfs), Windows in `D:\Modding\OblivionWalkers` (NTFS, the Games drive). They are separate clones; GitHub (`origin`) is the only link between them. Linux no longer builds, runs or commits in the Windows copy: heavy writes through the Linux ntfs3 driver corrupted the drive's MFT (chkdsk 2026-12-02).
+- Start of work on either side: `git pull`. End: commit and `git push`. A branch that the other side should see must be pushed.
+- Untracked things (`artifacts/`, builds) are not shared; what the other side needs goes into a committed file.
