@@ -198,6 +198,7 @@ bool FrameIn(UInt32 node, UInt32 ancestor, Under& out) {
 struct ArmSolve {
 	LimbSolve limb;
 	Under foreIn;
+	bool tooFar = false;  // past the farthest reach (GripPlan::tooFar): written, but the grip does not hold
 };
 
 bool SolveArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
@@ -228,6 +229,10 @@ bool SolveArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float s
 		why = "no solve";
 		return false;
 	}
+	out.tooFar = plan.tooFar;
+	if (out.tooFar) {
+		why = plan.why;
+	}
 	return true;
 }
 
@@ -242,7 +247,8 @@ void WriteArm(UInt32 upper, UInt32 fore, const ArmSolve& solved) {
 }
 
 // One arm solved and, with `write`, written. `write` false: only whether it
-// can be laid on (and where it would end).
+// can be laid on (and where it would end). False past the farthest reach
+// too - there the arm is still written, so a grip that had weight eases out.
 bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
             bool write, LimbSolve& solved, const char*& why) {
 	ArmSolve arm;
@@ -253,7 +259,7 @@ bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float sid
 	if (write) {
 		WriteArm(upper, fore, arm);
 	}
-	return true;
+	return !arm.tooFar;
 }
 
 // An arm's length from its locals, shoulder to wrist; 0 when its bones do
@@ -365,6 +371,7 @@ bool LayTorso(const GripEntry& e, SlotBones& b, bool write, float weight, UInt32
 	ArmSolve solved[2];
 	Vec3 points[2] = {};
 	const char* why = "";
+	bool tooFar = false;
 	for (UInt32 i = 0; i < 2; ++i) {
 		const TorsoTarget target = i == 0 ? t.plan.left : t.plan.right;
 		if (target == TorsoTarget::None) {
@@ -374,23 +381,35 @@ bool LayTorso(const GripEntry& e, SlotBones& b, bool write, float weight, UInt32
 		if (!TorsoPointFor(target, t.plan.nearLeft, shape, shoulder, BodyGripShare(b.place), points[i])) {
 			return Refused(e, b, "no point on the victim's torso");
 		}
-		if (!SolveArm(t.upper[i], t.fore[i], t.hand[i], right, i == 0 ? -1.0f : 1.0f, points[i], weight, solved[i], why)) {
+		const bool planned =
+		    SolveArm(t.upper[i], t.fore[i], t.hand[i], right, i == 0 ? -1.0f : 1.0f, points[i], weight, solved[i], why);
+		if (!planned || solved[i].tooFar) {
 			if (b.lastWhy != why && g_lines > 0 && g_log != nullptr) {
 				g_log("Grip: walker %08X's %s shoulder at %.1f %.1f %.1f, %s at %.1f %.1f %.1f - %.1f units",
 				      e.hold.holder, i == 0 ? "left" : "right", shoulder.x, shoulder.y, shoulder.z,
 				      TorsoTargetName(target), points[i].x, points[i].y, points[i].z, Length(Sub(points[i], shoulder)));
 			}
-			return Refused(e, b, why);
+			if (!planned) {
+				return Refused(e, b, why);
+			}
+			tooFar = true;
 		}
+	}
+	if (write) {
+		for (UInt32 i = 0; i < 2; ++i) {
+			if ((i == 0 ? t.plan.left : t.plan.right) != TorsoTarget::None) {
+				WriteArm(t.upper[i], t.fore[i], solved[i]);
+			}
+		}
+	}
+	if (tooFar) {
+		// Past the farthest reach: written with the weight it still has, so
+		// it eases out; the grip does not hold.
+		return Refused(e, b, why);
 	}
 	b.lastWhy = "";
 	if (!write) {
 		return true;
-	}
-	for (UInt32 i = 0; i < 2; ++i) {
-		if ((i == 0 ? t.plan.left : t.plan.right) != TorsoTarget::None) {
-			WriteArm(t.upper[i], t.fore[i], solved[i]);
-		}
 	}
 	if (!b.reported && e.weight >= 1.0f && g_lines > 0 && g_log != nullptr) {
 		--g_lines;

@@ -339,8 +339,8 @@ inline float TestStandUnits(GripKind kind) {
 // ------------------------------------------------------------ One arm's plan
 //
 // The farthest reach laid on, as a share of the arm's two bones: farther and
-// the arm keeps its animation (the holder has not got there yet, or was torn
-// away). Between the arm's length and this it points straight at the grip
+// the grip does not hold (the holder has not got there yet, or was torn
+// away) - GripPlan::tooFar. Between the arm's length and this it points straight at the grip
 // and ends short of it: it reaches for what it holds. OBVR's kGripMostReach.
 inline constexpr float kGripMostReach = 2.5f;
 
@@ -360,6 +360,13 @@ struct GripInput {
 
 struct GripPlan {
 	bool use = false;
+	// Past the farthest reach: the grip does not hold (its weight goes down,
+	// GripEntry::reaches), but the arm is still planned - written with the
+	// falling weight it eases back to its animation. Left to the animation
+	// from one frame to the next, an arm that pointed straight at a holder
+	// torn 90 units off snapped back (run 2026-12-03 12:51: refused at
+	// weight 1.00).
+	bool tooFar = false;
 	LimbInput limb;
 	const char* why = "";
 };
@@ -377,10 +384,7 @@ inline GripPlan PlanGrip(const GripInput& in) {
 		return plan;
 	}
 	const float reach = Length(Sub(in.grip, in.shoulder));
-	if (!(reach <= (in.upperLength + in.foreLength) * kGripMostReach)) {
-		plan.why = "out of reach";
-		return plan;
-	}
+	plan.tooFar = !(reach <= (in.upperLength + in.foreLength) * kGripMostReach);
 	const float w = Clamp(in.weight, 0.0f, 1.0f);
 	// The elbow's way: the grip's down and out to the arm's side; the
 	// animation's from its own elbow across the shoulder-wrist line.
@@ -392,7 +396,7 @@ inline GripPlan PlanGrip(const GripInput& in) {
 	plan.limb.target = Lerp(in.animWrist, in.grip, w);
 	plan.limb.pole = Lerp(animPole, gripPole, w);
 	plan.use = true;
-	plan.why = "laid on";
+	plan.why = plan.tooFar ? "out of reach" : "laid on";
 	return plan;
 }
 

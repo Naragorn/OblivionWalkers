@@ -283,9 +283,16 @@ void TestPlan() {
 	in = ReachingRight();
 	in.grip = Vec3{0.0f, 36.0f * 2.5f + 1.0f, 100.0f};
 	plan = walkers::PlanGrip(in);
-	Check(!plan.use && std::strcmp(plan.why, "out of reach") == 0, "a grip past 2.5 arms: out of reach, the animation stays");
+	Check(plan.use && plan.tooFar && std::strcmp(plan.why, "out of reach") == 0,
+	      "a grip past 2.5 arms: out of reach - still planned, so a grip that had weight eases out and does not snap");
+	in.weight = 0.5f;
+	plan = walkers::PlanGrip(in);
+	Check(plan.tooFar && Near(plan.limb.target, Lerp(in.animWrist, in.grip, 0.5f)),
+	      "out of reach at half weight: half the way from the animation's wrist, as within reach");
+	in.weight = 1.0f;
 	in.grip = Vec3{0.0f, 36.0f * 2.5f - 1.0f, 100.0f};
-	Check(walkers::PlanGrip(in).use, "just inside 2.5 arms: laid on (it reaches for it)");
+	plan = walkers::PlanGrip(in);
+	Check(plan.use && !plan.tooFar, "just inside 2.5 arms: laid on (it reaches for it)");
 	for (int which = 0; which < 7; ++which) {
 		in = ReachingRight();
 		if (which == 0) in.shoulder.x = kNan;
