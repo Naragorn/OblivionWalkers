@@ -7074,6 +7074,9 @@ of GripIkLogicTest fail. Green: both PASS, all 56 tests PASS.
   frames): before, the torn walker stands off with its arms raised for the
   rest of the hold, and at hold-4 the bandit falls; after, at hold-1 it
   lets go, the test sets it back beside the bandit, and it grabs again.
+  The page with both runs' films side by side and two strips: Artifact
+  f77e5323-a51c-472c-bd10-3ca494595a6c (version 1796315966-39e8), its
+  first part.
 
 | Run | Cycles | Frames a cycle | Mean a frame | Worst frame | Laid on | Not |
 | --- | --- | --- | --- | --- | --- | --- |
