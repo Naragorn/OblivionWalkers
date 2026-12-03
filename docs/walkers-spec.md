@@ -6735,7 +6735,7 @@ the logic; every fix since was written test first.
 - The run's single screenshots (`NN-*-game.png`) show the desktop, not the
   game (the OBVR runner's matter); only the films count.
 
-### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; RUN IN THE GAME 2026-12-03 in the harness: from behind, from the front, four on the player, real hits; the last two changes and the look in the headset still open)
+### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; RUN IN THE GAME 2026-12-03 in the harness: from behind, from the front, four on the player, real hits, the collar rule (batch 4), the ease-out in a tear test (batch 5); the look in the headset open)
 
 **What was.** A walker took an arm: the arm of the side it stood on, else
 the other; only with both arms held did a third and a fourth take "the
@@ -6856,8 +6856,8 @@ exclusive measurement.
   shoulders, 1154 grips laid on, none not.
 - A holder torn 90 units away was left to its animation within one frame
   (refused at weight 1.00). The arm is now still written past the farthest
-  reach and eases out with the falling weight (3b0c3b9) - built, not yet
-  seen in a run.
+  reach and eases out with the falling weight (3b0c3b9) - seen in batch
+  5's tear test (below).
 
 | Run | Commit | Frames | Mean a frame | Worst frame | Laid on | Not |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -6868,18 +6868,121 @@ exclusive measurement.
 | four on the player, the last grab of that run | 3b35819 | 542 | 18.9 us | 1120.3 us | 1074 | 6 |
 | the player, real hits | 3b35819 | 850 | 14.5 us | 244.2 us | 1689 | 0 |
 
-A torso holder is two arms, so two grips a frame for it. The 1.1 ms frame
-and the 6 frames not laid on came in the run's last grab with the machine
-out of memory; whether the load made them was not looked into.
+A torso holder is two arms, so two grips a frame for it. The 6 frames not
+laid on in the run's last grab were a torso holder whose hands had lain on
+(weight 1.00) and whose shoulder then stood 93 units from its point, past
+the farthest reach - the case 3b0c3b9 eases out; why it stood so far off was
+not read. The 1.1 ms frame came in the same grab with the machine out of
+memory; whether the load made it was not looked into.
+
+**Batch 4 (15:35 to 15:46, bfb9145: the collar rule and the ease-out), one
+run at a time** - the four runs stopped at 13:55 for want of memory:
+- Four on the player, two on the torso from the front
+  (`grab-crowd/20261203-153603-slot1`, `TestGrabTorso=1`): 19 of 26 hands
+  reached their point, the rest 1.8 to 10.2 units short, on average 1.5
+  short. The same scene on 3b35819 (13:03): 22 of 34 reached, up to 23.9
+  short, on average 3.5. The shortfalls left: in two of the four test
+  grabs (all four hands 3.6 to 8.9 in one, one hand 1.9 in the other),
+  which stand their walkers the same way each time - what differs between
+  them (the VR body, the holder's idle) was not read; and at two of five
+  real hits that lunged in (10.2 from 90 units, 1.8).
+- Four on the player by default (`grab-crowd/20261203-154100-slot1`): 16 of
+  18 hands reached, the others 0.8 short and 0.6 folded past; the third
+  holder with both arms taken lays one hand on a shoulder and one on that
+  upper arm ("beside it"), as planned.
+- A person, the walker set 40 degrees off his front (`TestPersonDegrees=140`,
+  `grab-people/20261203-153832-slot1`): the hands found the walker beside
+  him - the left on his left shoulder, the right on that upper arm, both
+  reached. The run of 12:58 with the same switch had it before him (both
+  shoulders, 5.9 and 5.1 short): the grab's stand (within 45 degrees is
+  before) and the hands' plan (a shoulder nearer by 0.8 of their width is
+  beside, about 55 degrees off) are two rules, and a walker near 45 degrees
+  can fall to either side of the second.
+- A person, an arm from beside (default, `grab-people/20261203-154316-slot1`):
+  as 4.26, the wrist on the point, 0.0 short.
+- Every grab of the four runs: 0 frames not laid on. So no hand went past
+  the farthest reach, and the ease-out of 3b0c3b9 was not seen.
+
+| Run (batch 4) | Frames | Mean a frame | Worst frame | Laid on | Not |
+| --- | --- | --- | --- | --- | --- |
+| four on the player, two on the torso, test grab 1 | 584 | 11.2 us | 60.6 us | 1164 | 0 |
+| the same run, its other six grabs (three tests, real hits) | 572 to 857 | 6.9 to 10.5 us | 36.4 to 107.4 us | 569 to 1368 | 0 |
+| four on the player by default, six grabs | 588 to 811 | 5.1 to 10.6 us | 23.0 to 765.3 us | 701 to 1201 | 0 |
+| a person, the walker 40 degrees off his front | 874 | 7.2 us | 31.2 us | 872 | 0 |
+| a person, an arm from beside | 881 | 5.5 us | 35.4 us | 879 | 0 |
+
+The test's immediate let-go (13:47, below in "Open" before): the people's
+test had grabbed just after the placing, twice in 17 runs of the day (11:01,
+13:47), the hold not played, the hold ended the same frame. Guessed: the
+person or the walker not in the world yet. The test waits for both now
+(88bb4c0) and logs when it waits.
+
+**Batch 5 (15:54 to 16:05, 40f46d8: 88bb4c0 and the tear test), one run at
+a time:**
+- A person, the walker 20 degrees off his front (`TestPersonDegrees=160`,
+  `grab-people/20261203-155403-slot1`): grabbed at the test's first try,
+  the hold played; no "not in the world yet" line - 88bb4c0's wait was not
+  needed in this run, so whether it ends the immediate let-go is still
+  unproven. Both shoulders: the left hand reached, the right 4.9 short
+  (12:58, 40 degrees off his front on 3b35819: 5.9 and 5.1 short).
+- The tear test (`TestPersonDegrees=50`, `TestTearSeconds=3`,
+  `grab-people/20261203-155722-slot1`): 3 s into the hold the walker was
+  moved 150 units off; its shoulders then stood 147.2 and 138.4 units from
+  their points, past the farthest reach (2.5 arms, about 90). The log:
+  "hand not laid on - out of reach (weight 1.00)", then 19 frames with
+  weight and not laid on (the ease-out), 215 laid on before. In the film
+  (`rec-grab-1.mp4`, the move at frame 37 of 72 fps) the arm that pointed at
+  the bandit comes back to the hold idle's pose over frames 37 to 56, about
+  0.26 s: the walker's part of the picture changes by 0.4 to 2.6 grey levels
+  a frame (mean of the pixels' differences), no frame standing out, against
+  4.9 for the frame of the move itself.
+- Red, the same scenario on 40f46d8 with 3b0c3b9 reverted (a scratch
+  worktree, `grab-people/20261203-160301-slot1-red-ease`): the log alike -
+  "out of reach (weight 1.00)", 214 laid on, 18 not (the weight falls the
+  same way; the arm is no longer written). In the film (`rec-grab-1.mp4`,
+  the move at frame 35) the arm stands in the animation's pose already in
+  the frame of the move: it left its grip within that one frame. Then 6
+  frames of 2.2 to 3.0 (the animation lowering the arm), then 0.1 to 0.4.
+  Green keeps the arm on its line for 2 frames (0.6, 0.4) and brings it back
+  over 19. The test moves the walker within one frame, so red's snap falls
+  into the frame of the move; a holder pushed off over several frames would
+  show it on its own - derived, not filmed. After the ease-out green's
+  walker sways on at about 1.5 a frame and red's stands (0.1 to 0.4): the
+  hold idle in another phase (later in the hold both walkers show the same
+  poses); nothing is written at no weight (`PlanGrip`: "no weight").
+  The page with both films, the strip and the curve: Artifact
+  f77e5323-a51c-472c-bd10-3ca494595a6c (version 1796310719-7994).
+- At the grab of the tear runs, 50 degrees off the line behind him: the
+  left reached, the right 7.0 and 7.4 short (13:47 on bfb9145: both
+  reached, its grab at the test's second try). The value is the one of the
+  first frame at weight 1.00 only.
+- Seen in the tear run: the walker 150 units off still bit three times and
+  killed. The hold lets go only past `TearFreeDistance` (1000, Nadi
+  2026-10-30: walking off frees no one); with the hands eased out it holds
+  and bites with nothing laid on. In play a holder stood 93 units off once
+  (13:03, cause not read). Nadi's to decide: let go when the hands stay past
+  their reach (small: a pure rule, the tick, the tear test shows it), or
+  step back in, or leave it.
+
+| Run (batch 5) | Frames | Mean a frame | Worst frame | Laid on | Not |
+| --- | --- | --- | --- | --- | --- |
+| a person, the walker 20 degrees off his front | 883 | 4.5 us | 28.0 us | 881 | 0 |
+| the tear: 50 degrees behind, moved off 150 units at 3 s | 864 | 2.1 us | 25.9 us | 215 | 19 |
+| the same with 3b0c3b9 reverted (red) | 864 | 2.1 us | 28.3 us | 214 | 18 |
+
+The ease-out costs nothing measurable: 2.1 us a frame both ways (not
+exclusive runs).
 
 **Open:**
-- the front and the four-holder scenes with the collar rule, and the
-  ease-out of 3b0c3b9, are not filmed: the batch at 13:46 was stopped when
-  the machine ran out of memory (one run of it did not reach the world in
-  240 s);
-- in the run from behind (13:47) the test's first grab let go at once ("the
-  one it held is down", the hold not played) and the second held - cause
-  not read;
+- 88bb4c0 (the test waits for the world): run, but its wait not needed in
+  batch 5 - whether it ends the immediate let-go is not proven;
+- a holder past its reach keeps holding and biting (above) - Nadi's to
+  decide;
+- the shortfalls left in test grabs: two of four on the player in batch 4,
+  in batch 5 4.9 from the front and 7.0, 7.4 from behind - cause not read;
+  each value is the first frame at weight 1.00 only;
+- a holder pushed off over several frames: the ease-out not filmed (the
+  tear test moves the walker within one frame);
 - the hand's pose: it keeps the hold idle's and does not close;
 - two torso holders, one before and one behind: their hands share the two
   shoulders - not run;
