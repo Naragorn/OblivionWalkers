@@ -540,6 +540,7 @@ bool ReadSettings(walkers::Settings* settings) {
 	const int testHolders = IniInt("Grab", "TestGrabHolders", 1, path);
 	rise.grab.testGrabHolders = testHolders < 1 ? 1u : (testHolders > 4 ? 4u : static_cast<UInt32>(testHolders));
 	rise.grab.testPeopleGrabSeconds = IniFloat("Grab", "TestPeopleGrabSeconds", 0.0f, path);
+	rise.grab.handsOn = IniInt("Grab", "HandsOn", 1, path) != 0;
 	const int shock = IniInt("Grab", "ShockSound", 1, path);
 	rise.grab.shockSound = shock < 0 ? 0u : (shock > 3 ? 3u : static_cast<UInt32>(shock));
 	const int presses = IniInt("Grab", "StrugglePresses", 4, path);

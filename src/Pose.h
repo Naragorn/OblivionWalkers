@@ -58,4 +58,14 @@ bool BonePosition(UInt32 ref, const char* name, Vec3* out);
 PoseReport MatchWalkerToCorpse(UInt32 walker, UInt32 corpse, MatchCorpse mode, bool firstLog, LogFn log,
                                const Vec3* pivotTarget = nullptr, const Vec3* headTarget = nullptr);
 
+// A skeleton's bones for the grip (4.26, GripIk.cpp): the node named `name`
+// beneath `root` (0 for none), a node's world transform, its parent (0 for
+// none), and its local turn and place written (its scale left as it is).
+// The nodes are the caller's to have checked: read from a reference's 3D in
+// the same frame.
+UInt32 BoneNode(UInt32 root, const char* name);
+BoneFrame BoneWorld(UInt32 node);
+UInt32 BoneParent(UInt32 node);
+void SetBoneLocal(UInt32 node, const Mat3& rot, const Vec3& pos);
+
 }  // namespace walkers

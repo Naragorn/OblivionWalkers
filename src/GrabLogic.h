@@ -61,6 +61,10 @@ struct GrabSettings {
 	// person nearest the player and grabs it (0: never).
 	UInt32 testGrabHolders = 1;
 	float testPeopleGrabSeconds = 0.0f;
+	// 4.26, a fallback switch (INI only): a holder's hand is laid on what it
+	// holds, and a held arm raised to meet it (GripIkLogic.h). Off: the hold
+	// idle's arms as before, and the world render's call is left alone.
+	bool handsOn = true;
 	// Flat (Nadi, 2026-10-28, "go A + B"): mashing the Block key wrenches the
 	// longest holder off - none more than StruggleGapSeconds apart, each
 	// costing StruggleFatigue; how many, StrugglePressesNeeded (0: off).

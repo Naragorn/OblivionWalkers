@@ -1,0 +1,386 @@
+#include "GripIk.h"
+
+#include "Engine.h"
+#include "Pose.h"
+
+#include <windows.h>
+
+#include <cmath>
+#include <cstring>
+
+namespace walkers {
+namespace {
+
+using namespace engine;
+using namespace grip;
+
+constexpr UInt32 kRefRotZOffset = 0x28;      // TESObjectREFR::rotZ, radians
+constexpr UInt32 kRefPositionOffset = 0x2C;  // posX, posY, posZ
+constexpr UInt32 kRefNiNodeOffset = 0x3C;    // TESObjectREFR::niNode: its 3D (the player's third-person one)
+
+LogFn g_log = nullptr;
+bool g_installed = false;
+GripTable g_table;
+GripHold g_holds[kGripMost];
+UInt32 g_holdCount = 0;
+float g_dt = 0.0f;
+UInt32 g_lines = 60;  // the log's lines, a session's
+
+// What a slot keeps while its hold lasts (`owner`, the entry's serial): the
+// side taken, what was logged, and - while `resolved` - the two skeletons'
+// bones, looked up again when a reference's 3D is another or a bone no
+// longer hangs where it did.
+struct SlotBones {
+	UInt32 owner = 0;
+	bool resolved = false;
+	UInt32 walkerRoot = 0;
+	UInt32 victimRoot = 0;
+	UInt32 upper = 0;        // the walker's holding arm
+	UInt32 fore = 0;
+	UInt32 hand = 0;
+	UInt32 victimUpper = 0;  // the victim's arm the hand goes to
+	UInt32 victimFore = 0;
+	UInt32 victimHand = 0;
+	WalkerHand side = WalkerHand::None;
+	bool victimLeft = false;
+	bool sided = false;
+	bool reported = false;
+	const char* lastWhy = "";
+};
+SlotBones g_bones[kGripMost];
+
+// The step's cost, for the log when the last grip is gone.
+struct StepCost {
+	LONGLONG total = 0;
+	LONGLONG worst = 0;
+	UInt32 frames = 0;
+};
+StepCost g_cost;
+
+void UpdateNode(UInt32 node) {
+	using UpdateFn = void(__fastcall*)(void* self, void* edx, float time, UInt32 flags);
+	reinterpret_cast<UpdateFn>(kUpdateNode)(reinterpret_cast<void*>(node), nullptr, 0.0f, 0);
+}
+
+bool Refused(const GripEntry& e, SlotBones& b, const char* why) {
+	if (b.lastWhy != why && g_lines > 0 && g_log != nullptr) {
+		--g_lines;
+		g_log("Grip: walker %08X's hand not laid on %08X - %s (weight %.2f)", e.hold.holder, e.hold.victim, why,
+		      e.weight);
+	}
+	b.lastWhy = why;
+	return false;
+}
+
+struct ArmNodes {
+	UInt32 upper = 0;
+	UInt32 fore = 0;
+	UInt32 hand = 0;
+	bool found() const { return upper != 0 && fore != 0 && hand != 0 && BoneParent(fore) == upper; }
+};
+
+ArmNodes ArmOf(UInt32 root, bool left) {
+	const ArmBones names = ArmBoneNames(left);
+	ArmNodes arm;
+	arm.upper = BoneNode(root, names.upper);
+	arm.fore = BoneNode(root, names.fore);
+	arm.hand = BoneNode(root, names.hand);
+	return arm;
+}
+
+// Which side of the victim the holder stands on, by the two references.
+Arm StandsOn(UInt32 walker, UInt32 victim) {
+	return SideOf(FloatAt(victim + kRefRotZOffset), FloatAt(walker + kRefPositionOffset) - FloatAt(victim + kRefPositionOffset),
+	              FloatAt(walker + kRefPositionOffset + 4) - FloatAt(victim + kRefPositionOffset + 4));
+}
+
+// The slot's bones looked up: the victim's arm, then the walker's hand
+// nearer that arm's shoulder (kept once chosen).
+bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UInt32 walkerRoot, UInt32 victimRoot) {
+	if (!b.sided) {
+		b.victimLeft = VictimArmLeft(e.hold.arm, StandsOn(walker, victim));
+		b.sided = true;
+	}
+	const ArmNodes held = ArmOf(victimRoot, b.victimLeft);
+	if (!held.found()) {
+		return Refused(e, b, "the victim's arm bones not found");
+	}
+	if (b.side == WalkerHand::None) {
+		const ArmNodes left = ArmOf(walkerRoot, true);
+		const ArmNodes right = ArmOf(walkerRoot, false);
+		const Vec3 none{0.0f, 0.0f, 0.0f};
+		b.side = WalkerHandFor(left.found(), left.found() ? BoneWorld(left.hand).pos : none, right.found(),
+		                       right.found() ? BoneWorld(right.hand).pos : none, BoneWorld(held.upper).pos);
+		if (b.side == WalkerHand::None) {
+			return Refused(e, b, "the walker has no Bip01 arm to hold with");
+		}
+	}
+	const ArmNodes mine = ArmOf(walkerRoot, b.side == WalkerHand::Left);
+	if (!mine.found() || BoneParent(mine.upper) == 0 || BoneParent(held.upper) == 0) {
+		return Refused(e, b, "the holding arm's bones not found");
+	}
+	b.resolved = true;
+	b.walkerRoot = walkerRoot;
+	b.victimRoot = victimRoot;
+	b.upper = mine.upper;
+	b.fore = mine.fore;
+	b.hand = mine.hand;
+	b.victimUpper = held.upper;
+	b.victimFore = held.fore;
+	b.victimHand = held.hand;
+	return true;
+}
+
+// The body's right, world: its root's first column.
+Vec3 RightOf(UInt32 root) { return Column(BoneWorld(root).rot, 0); }
+
+// One arm solved and written, parent first, the hand keeping its own pose
+// under the forearm; the engine's update carries it to what hangs on it.
+bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
+            LimbSolve& solved, const char*& why) {
+	const BoneFrame upperWorld = BoneWorld(upper);
+	const BoneFrame foreWorld = BoneWorld(fore);
+	const BoneFrame handWorld = BoneWorld(hand);
+	GripInput in;
+	in.shoulder = upperWorld.pos;
+	in.upperLength = Length(Sub(foreWorld.pos, upperWorld.pos));
+	in.foreLength = Length(Sub(handWorld.pos, foreWorld.pos));
+	in.bodyRight = right;
+	in.side = side;
+	in.grip = point;
+	in.animElbow = foreWorld.pos;
+	in.animWrist = handWorld.pos;
+	in.weight = weight;
+	const GripPlan plan = PlanGrip(in);
+	if (!plan.use) {
+		why = plan.why;
+		return false;
+	}
+	solved = SolveLimb(plan.limb);
+	if (!solved.valid) {
+		why = "no solve";
+		return false;
+	}
+	const GripLocal upperLocal = LocalUnderParent(BoneWorld(BoneParent(upper)), solved.upperRot, in.shoulder);
+	SetBoneLocal(upper, upperLocal.rot, upperLocal.pos);
+	const GripLocal foreLocal =
+	    LocalUnderParent(BoneFrame{solved.upperRot, in.shoulder, upperWorld.scale}, solved.lowerRot, solved.joint);
+	SetBoneLocal(fore, foreLocal.rot, foreLocal.pos);
+	UpdateNode(upper);
+	return true;
+}
+
+// One grip: the held arm raised to meet the hand (a held arm), then the
+// walker's arm onto the point. False when nothing was laid on this frame.
+bool LayOn(const GripEntry& e, SlotBones& b) {
+	const UInt32 walker = LookupForm(e.hold.holder);
+	const UInt32 victim = LookupForm(e.hold.victim);
+	const UInt32 walkerRoot = LooksLikeObject(walker) ? Read(walker + kRefNiNodeOffset) : 0;
+	const UInt32 victimRoot = LooksLikeObject(victim) ? Read(victim + kRefNiNodeOffset) : 0;
+	if (!LooksLikeObject(walkerRoot) || !LooksLikeObject(victimRoot)) {
+		b.resolved = false;
+		return Refused(e, b, "the walker or its victim has no 3D");
+	}
+	b.resolved = b.resolved && b.walkerRoot == walkerRoot && b.victimRoot == victimRoot &&
+	             BoneParent(b.fore) == b.upper && BoneParent(b.victimFore) == b.victimUpper;
+	if (!b.resolved && !Resolve(e, b, walker, victim, walkerRoot, victimRoot)) {
+		return false;
+	}
+	const char* why = "";
+	Vec3 elbow = BoneWorld(b.victimFore).pos;
+	Vec3 wrist = BoneWorld(b.victimHand).pos;
+	const Vec3 victimShoulder = BoneWorld(b.victimUpper).pos;
+	const Vec3 walkerShoulder = BoneWorld(b.upper).pos;
+	float wristOut = -1.0f;
+	if (e.hold.kind == GripKind::HeldArm) {
+		const float armLength = Length(Sub(elbow, victimShoulder)) + Length(Sub(wrist, elbow));
+		Vec3 meet{};
+		LimbSolve held;
+		if (HeldWristPoint(victimShoulder, armLength, walkerShoulder, meet) &&
+		    LayArm(b.victimUpper, b.victimFore, b.victimHand, RightOf(victimRoot), b.victimLeft ? -1.0f : 1.0f, meet,
+		           e.weight, held, why)) {
+			elbow = held.joint;
+			wrist = held.end;
+			wristOut = Length(Sub(wrist, victimShoulder));
+		}
+	} else {
+		wrist = elbow;
+		elbow = victimShoulder;
+	}
+	Vec3 point{};
+	if (!GripPointOn(e.hold.kind, elbow, wrist, point)) {
+		return Refused(e, b, "no point on the victim's arm");
+	}
+	LimbSolve mine;
+	if (!LayArm(b.upper, b.fore, b.hand, RightOf(walkerRoot), b.side == WalkerHand::Left ? -1.0f : 1.0f, point, e.weight,
+	            mine, why)) {
+		return Refused(e, b, why);
+	}
+	b.lastWhy = "";
+	if (!b.reported && e.weight >= 1.0f && g_lines > 0 && g_log != nullptr) {
+		--g_lines;
+		b.reported = true;
+		const Vec3 at = BoneWorld(b.hand).pos;
+		g_log("Grip: walker %08X's %s hand on %08X's %s %s (%s) - the shoulders %.1f units apart, the held wrist %.1f "
+		      "out; its wrist at %.1f %.1f %.1f for the point at %.1f %.1f %.1f (%s, %.1f short)",
+		      e.hold.holder, b.side == WalkerHand::Left ? "left" : "right", e.hold.victim, b.victimLeft ? "left" : "right",
+		      e.hold.kind == GripKind::HeldArm ? "forearm" : "upper arm", GripKindName(e.hold.kind),
+		      Length(Sub(walkerShoulder, victimShoulder)), wristOut, at.x, at.y, at.z, point.x, point.y, point.z,
+		      mine.reached ? "reached" : "not reached", mine.shortUnits);
+	}
+	return true;
+}
+
+void LogCost() {
+	if (g_cost.frames == 0 || g_log == nullptr || g_lines == 0) {
+		g_cost = StepCost{};
+		return;
+	}
+	--g_lines;
+	LARGE_INTEGER frequency;
+	QueryPerformanceFrequency(&frequency);
+	const double toMicro = 1.0e6 / static_cast<double>(frequency.QuadPart);
+	g_log("Grip: the hands were laid on over %u frames - %.1f us a frame, the worst %.1f us", g_cost.frames,
+	      static_cast<double>(g_cost.total) * toMicro / g_cost.frames, static_cast<double>(g_cost.worst) * toMicro);
+	g_cost = StepCost{};
+}
+
+// The thunk's call: right before the world is drawn, on the game's thread.
+void __cdecl GripStep() {
+	if (g_holdCount == 0 && g_table.used == 0) {
+		return;
+	}
+	LARGE_INTEGER start;
+	QueryPerformanceCounter(&start);
+	StepGripTable(g_table, g_holds, g_holdCount, g_dt);
+	g_dt = 0.0f;
+	for (UInt32 i = 0; i < kGripMost; ++i) {
+		const GripEntry& e = g_table.entries[i];
+		if (e.hold.holder == 0) {
+			g_bones[i] = SlotBones{};
+			continue;
+		}
+		if (g_bones[i].owner != e.serial) {
+			// Another hold in this slot: nothing of the last one is kept.
+			g_bones[i] = SlotBones{};
+			g_bones[i].owner = e.serial;
+		}
+		if (e.weight > 0.0f) {
+			LayOn(e, g_bones[i]);
+		}
+	}
+	LARGE_INTEGER end;
+	QueryPerformanceCounter(&end);
+	const LONGLONG took = end.QuadPart - start.QuadPart;
+	g_cost.total += took;
+	g_cost.worst = took > g_cost.worst ? took : g_cost.worst;
+	++g_cost.frames;
+	if (g_table.used == 0) {
+		LogCost();
+	}
+}
+
+}  // namespace
+
+void ConfigureGripIk(bool enabled, LogFn log) {
+	g_log = log;
+	if (g_installed || log == nullptr) {
+		return;
+	}
+	if (!enabled) {
+		log("Grip: [Grab] HandsOn=0 - the holders keep the hold idle's arms, the world render's call left alone");
+		return;
+	}
+	if (std::memcmp(reinterpret_cast<const void*>(kUpdateNode), kUpdateNodeBytes, sizeof(kUpdateNodeBytes)) != 0) {
+		log("Grip: the engine's node update at %08X does not read as 1.2.416's - no hands laid on", kUpdateNode);
+		return;
+	}
+	auto* const site = reinterpret_cast<UInt8*>(kWorldRenderCall);
+	const CallRead call = ReadCall(site, kWorldRenderCall);
+	if (!call.ok) {
+		log("Grip: the world render's call at %08X reads %02X %02X %02X %02X %02X - %s; no hands laid on",
+		    kWorldRenderCall, site[0], site[1], site[2], site[3], site[4], call.why);
+		return;
+	}
+	auto* const thunk = static_cast<UInt8*>(
+	    VirtualAlloc(nullptr, kGripThunkBytes, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+	DWORD old = 0;
+	if (thunk == nullptr || !VirtualProtect(site + 1, 4, PAGE_EXECUTE_READWRITE, &old)) {
+		log("Grip: the world render's call could not be written - no hands laid on");
+		return;
+	}
+	WriteGripThunk(thunk, reinterpret_cast<UInt32>(thunk), reinterpret_cast<UInt32>(&GripStep), call.target);
+	const UInt32 rel = RelativeTo(kWorldRenderCall, reinterpret_cast<UInt32>(thunk));
+	std::memcpy(site + 1, &rel, 4);
+	VirtualProtect(site + 1, 4, old, &old);
+	FlushInstructionCache(GetCurrentProcess(), site, 5);
+	FlushInstructionCache(GetCurrentProcess(), thunk, kGripThunkBytes);
+	g_installed = true;
+	log("Grip: the world render's call at %08X (it went to %08X, %s) now passes the grips' step at %08X first - "
+	    "[Grab] HandsOn=1",
+	    kWorldRenderCall, call.target, call.why, reinterpret_cast<UInt32>(thunk));
+}
+
+bool GripIkOn() { return g_installed; }
+
+void SetGripHolds(const GripHold* holds, UInt32 count, float dt) {
+	if (!g_installed) {
+		return;
+	}
+	g_holdCount = count < kGripMost ? count : kGripMost;
+	for (UInt32 i = 0; i < g_holdCount; ++i) {
+		g_holds[i] = holds[i];
+	}
+	if (dt > 0.0f && dt < 1.0f) {
+		g_dt += dt;
+	}
+}
+
+GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {
+	GripReach reach;
+	const UInt32 walkerRoot = LooksLikeObject(walker) ? Read(walker + kRefNiNodeOffset) : 0;
+	const UInt32 victimRoot = LooksLikeObject(victim) ? Read(victim + kRefNiNodeOffset) : 0;
+	if (kind == GripKind::None || !LooksLikeObject(walkerRoot) || !LooksLikeObject(victimRoot)) {
+		return reach;
+	}
+	const ArmBones names = ArmBoneNames(VictimArmLeft(arm, StandsOn(walker, victim)));
+	const UInt32 upper = BoneNode(victimRoot, names.upper);
+	const UInt32 fore = BoneNode(victimRoot, names.fore);
+	if (upper == 0 || fore == 0) {
+		return reach;
+	}
+	const Vec3 shoulderAt = BoneWorld(upper).pos;
+	Vec3 point = shoulderAt;
+	if (kind == GripKind::OnBody && !GripPointOn(kind, shoulderAt, BoneWorld(fore).pos, point)) {
+		return reach;
+	}
+	float best = -1.0f;
+	for (const bool left : {true, false}) {
+		const UInt32 shoulder = BoneNode(walkerRoot, ArmBoneNames(left).upper);
+		if (shoulder == 0) {
+			continue;
+		}
+		const float d = Length(Sub(BoneWorld(shoulder).pos, point));
+		best = best < 0.0f || d < best ? d : best;
+	}
+	if (best < 0.0f || !Finite(best)) {
+		return reach;
+	}
+	reach.known = true;
+	reach.distance = best;
+	reach.x = point.x;
+	reach.y = point.y;
+	return reach;
+}
+
+void ResetGripIk() {
+	g_table = GripTable{};
+	g_holdCount = 0;
+	g_dt = 0.0f;
+	for (SlotBones& b : g_bones) {
+		b = SlotBones{};
+	}
+	g_cost = StepCost{};
+}
+
+}  // namespace walkers

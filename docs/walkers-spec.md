@@ -6515,6 +6515,113 @@ distance each second.
 
 Cost as estimated: medium. Headset and Windows not tried.
 
+### 4.26 A hand on what it holds - `[Grab] HandsOn=1` (Nadi, 2026-12-02 on 4.25's films: "der walker grabt nicht wirkjlich den arm des npcs"; 2026-12-03 on doing it through OBVR's arm solve: "ja soll er aber auch ohne obvr für flat gamer"; BUILT 2026-12-03, unit tests PASS, NOT YET RUN IN THE GAME)
+
+**What was wrong.** The hold idle (`WalkersGrabHold.kf`, 4.19) only raises
+both hands before the walker's chest. On the VR player OBVR bends the
+holder's arm onto the forearm it holds (its `game/WalkerGripLogic.h`); beside
+a person, and beside a player played flat, the hands closed on air.
+
+**What it is now.** Walkers solves the arms itself, so it needs no OBVR:
+- Every frame, after the actors' animation and before the world is drawn,
+  each holder's nearer arm is solved as two bones from its shoulder onto the
+  arm it holds (`GripIkLogic.h` `SolveLimb`, OBVR's solver without the
+  stretch and the softened reach it has for the player's own arms).
+- **A held arm is raised to meet the hand** (`HeldWristPoint`): its wrist
+  goes out from its shoulder towards the holder's shoulder, half the way,
+  between 0.45 and 0.9 of the arm's length, a quarter of that below the line
+  between the shoulders; the walker's wrist then goes 5 units up that
+  forearm from the wrist. Why: a walker's shoulder stands about 105 units
+  up, a hanging wrist about 62, and its arm is 36 long - it cannot reach a
+  hanging forearm from where it stands (derived from the skeleton's
+  lengths, OBVR's body check 21.8 + 14.8 units an arm; not measured in the
+  game).
+- A body holder (4.25's third and fourth) lays its hand on the middle of the
+  victim's upper arm, on the side it stands on; that arm is not moved.
+- The grip eases in and out over 0.25 s by blending the solve's inputs (the
+  target from the animation's own wrist, the elbow's way from the
+  animation's own elbow), so taking hold and letting go do not snap.
+- Which of its hands: the one whose wrist, as the animation has it, is
+  nearer the victim's shoulder; kept for the hold.
+
+**Who lays the hand on** (`GripFor`):
+
+| victim | arm | flat | VR |
+| --- | --- | --- | --- |
+| a person | left, right | Walkers, the arm raised | Walkers, the arm raised |
+| a person | body | Walkers, the upper arm | Walkers, the upper arm |
+| the player | left, right | Walkers, the arm raised | OBVR (as before; the controllers' place is OBVR's to know) |
+| the player | body | Walkers, the upper arm | Walkers, the upper arm (new: OBVR leaves body holders alone) |
+
+**Reach and lunge.** A hit grabs a person - and the player where Walkers lays
+the hand on - only when the walker's nearer shoulder reaches: within
+`ReachUnits` (37) of a body holder's point, within `ReachUnits` + 23 (the way
+a raised arm comes to meet it, `kHeldArmMeetsUnits`, derived) of the held
+arm's shoulder. Farther, up to `LungeUnits` more, it lunges in the units it
+lacks plus 15 over `LungeSeconds` (`GrabLunge.cpp`, the same verdict and
+pace as the VR forearm's lunge, 4.19); farther still the hit is only a hit.
+Before, a person's holder and a flat player's held where they hit. A bone
+that does not read: holds where it hit, as before.
+
+**The hook - the first code Walkers changes in the EXE.** The arms have to be
+written after the animation, which writes them anew every frame; the tick
+(xOBSE's task queue) runs before it. Oblivion 1.2.416 draws the world by one
+call, read in the EXE 2026-12-03 (Steam's Oblivion.exe, sha1 42b5268a3dc9...):
+
+    0040D658  E8 D3 F1 FF FF   call 0040C830
+
+in `FUN_0040d4d0` (tes4decomp: `Main.cpp`), OBVR's "ordinary world pass";
+0040C830 is the function OBVR detours at its entry, which this call still
+reaches, once a frame before OBVR's two eye passes. At the plugin's load the
+call's offset is turned to a 14-byte thunk (pushad, pushfd, call the step,
+popfd, popad, jmp to whatever the call went to - the engine's function or
+another plugin's hook already there). Refused, with a log line and nothing
+changed, when the place holds no call or the engine's node update
+(0x00707370, the first 8 bytes checked) does not read as 1.2.416's. The step
+returns at once while nobody is held.
+
+**Cost.** Per frame and holder: no lookup while its bones are kept (looked up
+by name when the hold starts, a reference's 3D is another, or a bone no
+longer hangs where it did), two solves and two of the engine's node updates
+for a held arm, one each for a body holder. The step times itself and logs
+"Grip: the hands were laid on over N frames - X us a frame, the worst Y us"
+when the last grip is gone. Not measured yet.
+
+**Switches.** `[Grab] HandsOn=1`, INI only (a fallback switch): 0 keeps the
+hold idle's arms and leaves the world render's call alone; read at the
+start. The test grabs stand their walker nearer where a hand is laid on
+(`TestStandUnits`: 62 as before, 52 for a held arm, 45 for a body holder),
+and the people's test takes the arm of the side the walker stands on.
+
+**Files.** `src/GripIkLogic.h` (pure: the solve, who and where, the held arm,
+one arm's plan, the weight, which hand, the table of grips, the hook's
+bytes), `src/GripIk.cpp` (the hook, the bones, the step), `src/GrabLunge.cpp`
+(the lunge by a point), `src/Grab.cpp` (the reach at a hit, the holds handed
+on each tick), `src/Pose.cpp` (the bones' accessors),
+`tools/grab-together-harness.sh` (now in a slot of its own, `--parallel`:
+the player's game and its INI are no longer touched).
+
+**Tests.** `GripIkLogicTest` - every flow of the pure part; all 55 unit tests
+PASS (2026-12-03, written after the logic, not before it).
+
+**Not seen yet - the harness could not start.** 2026-12-03 10:01,
+`grab-people` in slot 1: gamescope "vulkan: failed to find physical device",
+the runner "no 'OBVR ready' line within 240 s". Cause, read: a system
+upgrade at 09:38 put NVIDIA's libraries at 620.85.02 while the loaded kernel
+module is still 620.73.04 (`nvidia-smi`: "Driver/library version mismatch");
+no new Vulkan program starts until a reboot. So open, all of it:
+- whether the hook stands and the game runs with it (the first run);
+- the look: the raised arm, the hand on it, the stand and lunge distances
+  (52, 45, the 23, the overshoot 15 - none measured);
+- the step's cost;
+- the flat player: the harness runs only with OBVR in VR, so the flat
+  player's own grip can be seen on people only (the same code, another
+  victim). In first person the player's third-person skeleton is the one
+  raised (`TESObjectREFR::niNode`); whether that skeleton is animated and
+  where its arm lies in first person is not verified;
+- VR: a body holder now lunges in until it reaches the upper arm - closer
+  than before; headset.
+
 ## State-change audit (2026-11-28)
 
 A code read against the rule set "State changes without glitches or side effects" (claude-md-state-changes.md): every visible state change happens as specified, nothing visible, empty or in a wrong state for even a frame, prepare before show, side effects set and fully reset, robust input. Nothing was built or run; each finding says whether it was read in the code, derived from it, or guessed.

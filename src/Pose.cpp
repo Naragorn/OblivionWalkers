@@ -643,4 +643,18 @@ PoseReport MatchWalkerToCorpse(UInt32 walker, UInt32 corpse, MatchCorpse mode, b
 	return report;
 }
 
+UInt32 BoneNode(UInt32 root, const char* name) { return NodeOf(root, name); }
+
+BoneFrame BoneWorld(UInt32 node) { return WorldOf(node); }
+
+UInt32 BoneParent(UInt32 node) {
+	const UInt32 parent = Read(node + kNodeParentOffset);
+	return LooksLikeObject(parent) ? parent : 0;
+}
+
+void SetBoneLocal(UInt32 node, const Mat3& rot, const Vec3& pos) {
+	std::memcpy(reinterpret_cast<void*>(node + kNodeLocalRotationOffset), rot.m, sizeof(rot.m));
+	std::memcpy(reinterpret_cast<void*>(node + kNodeLocalPositionOffset), &pos, sizeof(pos));
+}
+
 }  // namespace walkers
