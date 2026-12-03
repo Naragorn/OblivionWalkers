@@ -182,12 +182,39 @@ inline TorsoPlan PlanTorso(const TorsoShape& v, bool hasLeft, const Vec3& holder
 inline constexpr float kShoulderUpUnits = 4.0f;
 inline constexpr float kTorsoBackUnits = 4.0f;
 
+// A shoulder's top a hand goes for when its own is out of `reach`: along
+// the line of the shoulders towards the neck, just as far as the arm then
+// reaches, and no farther than the neck. A walker that does not stand
+// square to its victim cannot lay a hand on the far shoulder (run
+// 2026-12-03 13:03, 50 degrees off the line behind it: "the right on the
+// right shoulder, 12.5 short") - it takes the collar instead. `top` the
+// shoulder's own top, `neck` the middle between both tops, `wristBack` what
+// the wrist is then taken back from it.
+inline Vec3 ShoulderTopWithin(const Vec3& top, const Vec3& neck, const Vec3& holderShoulder, float reach,
+                              float wristBack) {
+	using namespace grip;
+	const Vec3 from = Sub(top, holderShoulder);
+	const Vec3 along = Sub(neck, top);
+	const float most = reach + wristBack;
+	const float a = Dot(along, along);
+	const float b = 2.0f * Dot(from, along);
+	const float c = Dot(from, from) - most * most;
+	if (!(c > 0.0f) || !(a > 1e-4f) || !(b < 0.0f)) {
+		return top;  // within reach, no line to go along, or the neck no nearer
+	}
+	const float disc = b * b - 4.0f * a * c;
+	const float t = disc > 0.0f ? (-b - std::sqrt(disc)) / (2.0f * a) : -b / (2.0f * a);
+	return Lerp(top, neck, Clamp(t, 0.0f, 1.0f));
+}
+
 // The wrist's place for `target`, world: a shoulder as above; the upper arm
 // of the plan's side at `armShare` from the shoulder (BodyGripShare, two
-// hands on one arm take places of their own). False for no target or a
+// hands on one arm take places of their own). `reach` the holder's arm at
+// its longest: a shoulder farther than that is taken nearer the neck
+// (ShoulderTopWithin); 0: the shoulder itself. False for no target or a
 // value that is not a number.
 inline bool TorsoPointFor(TorsoTarget target, bool nearLeft, const TorsoShape& v, const Vec3& holderShoulder,
-                          float armShare, Vec3& out) {
+                          float armShare, Vec3& out, float reach = 0.0f) {
 	using namespace grip;
 	if (target == TorsoTarget::None || !Finite(holderShoulder)) {
 		return false;
@@ -196,11 +223,18 @@ inline bool TorsoPointFor(TorsoTarget target, bool nearLeft, const TorsoShape& v
 		return GripPointOn(GripKind::OnBody, nearLeft ? v.leftShoulder : v.rightShoulder,
 		                   nearLeft ? v.leftElbow : v.rightElbow, out, armShare);
 	}
-	Vec3 top = target == TorsoTarget::LeftShoulder ? v.leftShoulder : v.rightShoulder;
+	const bool left = target == TorsoTarget::LeftShoulder;
+	Vec3 top = left ? v.leftShoulder : v.rightShoulder;
 	if (!Finite(top)) {
 		return false;
 	}
 	top.z += kShoulderUpUnits;
+	const Vec3& other = left ? v.rightShoulder : v.leftShoulder;
+	if (reach > 0.0f && Finite(reach) && Finite(other)) {
+		Vec3 neck = Lerp(left ? v.leftShoulder : v.rightShoulder, other, 0.5f);
+		neck.z += kShoulderUpUnits;
+		top = ShoulderTopWithin(top, neck, holderShoulder, reach, kTorsoBackUnits);
+	}
 	Vec3 back{};
 	out = Unit(Sub(holderShoulder, top), back) ? Add(top, Scale(back, kTorsoBackUnits)) : top;
 	return true;
@@ -210,9 +244,11 @@ inline bool TorsoPointFor(TorsoTarget target, bool nearLeft, const TorsoShape& v
 // to its point: what a torso holder's reach at the hit is taken by - by the
 // nearer hand alone the other came up short (run 2026-12-03 12:45: a walker
 // 20 degrees off the line behind its victim, "the left reached, the right
-// 13.0 short"). -1: no plan, or a point that does not read.
+// 13.0 short"). `reachLeft`, `reachRight` the holder's arms at their
+// longest, as TorsoPointFor takes them. -1: no plan, or a point that does
+// not read.
 inline float TorsoFarthest(const TorsoPlan& plan, const TorsoShape& v, const Vec3& holderLeft, const Vec3& holderRight,
-                           float armShare) {
+                           float armShare, float reachLeft = 0.0f, float reachRight = 0.0f) {
 	using namespace grip;
 	if (!plan.use) {
 		return -1.0f;
@@ -225,7 +261,7 @@ inline float TorsoFarthest(const TorsoPlan& plan, const TorsoShape& v, const Vec
 		}
 		const Vec3& shoulder = i == 0 ? holderLeft : holderRight;
 		Vec3 point{};
-		if (!TorsoPointFor(target, plan.nearLeft, v, shoulder, armShare, point)) {
+		if (!TorsoPointFor(target, plan.nearLeft, v, shoulder, armShare, point, i == 0 ? reachLeft : reachRight)) {
 			return -1.0f;
 		}
 		const float way = Length(Sub(point, shoulder));

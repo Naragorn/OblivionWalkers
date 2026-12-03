@@ -149,6 +149,7 @@ void TestPoints() {
 	std::printf("Where each wrist is laid\n");
 	const TorsoShape v = Victim();
 	Vec3 p{};
+	Vec3 q{};
 	// A holder's shoulder straight before the right shoulder, level with its top.
 	Check(walkers::TorsoPointFor(TorsoTarget::RightShoulder, false, v, Vec3{13.0f, 40.0f, 109.0f}, 0.5f, p) &&
 	          Near(p, Vec3{13.0f, 4.0f, 109.0f}),
@@ -165,6 +166,34 @@ void TestPoints() {
 	Check(walkers::TorsoPointFor(TorsoTarget::UpperArm, true, v, Vec3{-50.0f, 0.0f, 100.0f}, 0.25f, p) &&
 	          Near(p, Vec3{-13.5f, 0.0f, 100.0f}),
 	      "the upper arm, on the left, the second place: a quarter down from the shoulder");
+	// 4.27: a hand that cannot reach its shoulder goes for the neck's side of it.
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, v, Vec3{-13.0f, 30.0f, 109.0f}, 0.5f, p, 36.0f) &&
+	          Near(p, Vec3{-13.0f, 4.0f, 109.0f}),
+	      "a shoulder within the arm's reach: the shoulder, as without a reach");
+	const Vec3 oblique{13.0f, 36.0f, 109.0f};
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, v, oblique, 0.5f, p, 36.0f) &&
+	          Near(p, Vec3{-2.692f, 3.6f, 109.0f}, 0.02f) && Near(walkers::grip::Length(walkers::grip::Sub(p, oblique)), 36.0f, 0.02f),
+	      "the far shoulder out of reach: along the shoulders towards the neck, just as far as the arm reaches");
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, v, Vec3{13.0f, 40.0f, 109.0f}, 0.5f, p, 36.0f) &&
+	          Near(p, Vec3{1.236f, 3.804f, 109.0f}, 0.02f),
+	      "the neck out of reach too: the neck, no farther (the walker has to come nearer)");
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, v, Vec3{13.0f, 40.0f, 109.0f}, 0.5f, p, 30.0f) &&
+	          Near(p, Vec3{1.236f, 3.804f, 109.0f}, 0.02f),
+	      "nothing on the shoulders within reach: the neck, the nearest of it");
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, v, Vec3{-40.0f, 30.0f, 109.0f}, 0.5f, p, 30.0f) &&
+	          Near(p, Vec3{-15.676f, 2.973f, 109.0f}, 0.02f),
+	      "the neck farther than the shoulder: the shoulder stays");
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, v, Vec3{13.0f, 40.0f, 109.0f}, 0.5f, p, 0.0f) &&
+	          Near(p, Vec3{-10.820f, 3.354f, 109.0f}, 0.02f),
+	      "no reach given: the shoulder, as before");
+	TorsoShape oneShoulder = v;
+	oneShoulder.rightShoulder.x = kNan;
+	Check(walkers::TorsoPointFor(TorsoTarget::LeftShoulder, false, oneShoulder, Vec3{13.0f, 40.0f, 109.0f}, 0.5f, p, 36.0f) &&
+	          Near(p, Vec3{-10.820f, 3.354f, 109.0f}, 0.02f),
+	      "the other shoulder does not read: no neck to go for, the shoulder");
+	Check(walkers::TorsoPointFor(TorsoTarget::UpperArm, false, v, Vec3{50.0f, 0.0f, 100.0f}, 0.5f, p, 5.0f) &&
+	          walkers::TorsoPointFor(TorsoTarget::UpperArm, false, v, Vec3{50.0f, 0.0f, 100.0f}, 0.5f, q) && Near(p, q),
+	      "an upper arm's point does not move for the reach");
 	Check(!walkers::TorsoPointFor(TorsoTarget::None, false, v, Vec3{13.0f, 40.0f, 109.0f}, 0.5f, p), "no target: no point");
 	Check(!walkers::TorsoPointFor(TorsoTarget::RightShoulder, false, v, Vec3{kNan, 40.0f, 109.0f}, 0.5f, p),
 	      "a holder's shoulder that is not a number: no point");
@@ -188,6 +217,17 @@ void TestPoints() {
 	const Vec3 farRight{-12.0f, 60.0f, 109.0f};
 	plan = walkers::PlanTorso(v, true, hl, true, farRight);
 	Check(Near(walkers::TorsoFarthest(plan, v, hl, farRight, 0.5f), 56.01f, 0.05f), "one shoulder farther off: its hand's way");
+	// Off the line to one side: the far shoulder is out of an arm of 36, the collar is not.
+	const Vec3 sideLeft{26.0f, 30.0f, 109.0f};
+	const Vec3 sideRight{13.0f, 36.0f, 109.0f};
+	plan = walkers::PlanTorso(v, true, sideLeft, true, sideRight);
+	Check(Near(walkers::TorsoFarthest(plan, v, sideLeft, sideRight, 0.5f), 40.41f, 0.05f),
+	      "off to one side, no reach given: the way to the far shoulder");
+	Check(Near(walkers::TorsoFarthest(plan, v, sideLeft, sideRight, 0.5f, 36.0f, 36.0f), 36.0f, 0.05f),
+	      "with the arms' reach: the far hand's way is to where it goes on the shoulders, the arm's length");
+	plan = walkers::PlanTorso(v, true, hl, true, hr);
+	const float straight = walkers::TorsoFarthest(plan, v, hl, hr, 0.5f, 36.0f, 36.0f);
+	Check(straight <= 36.02f && straight > 35.9f, "straight on with the reach: the shoulders, as without");
 	plan = walkers::PlanTorso(v, true, hl, false, hr);
 	Check(Near(walkers::TorsoFarthest(plan, v, hl, hr, 0.5f), 36.01f), "one arm: that hand's way");
 	Check(walkers::TorsoFarthest(TorsoPlan{}, v, hl, hr, 0.5f) < 0.0f, "no plan: not known");

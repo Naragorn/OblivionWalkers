@@ -43,6 +43,7 @@ struct TorsoSlot {
 	UInt32 hand[2] = {0, 0};
 	UInt32 shoulder[2] = {0, 0};
 	UInt32 elbow[2] = {0, 0};
+	float reach[2] = {0.0f, 0.0f};  // the holder's arms at their longest (TorsoPointFor)
 	TorsoPlan plan;
 };
 
@@ -314,6 +315,7 @@ bool FindTorso(UInt32 walkerRoot, UInt32 victimRoot, TorsoSlot& t, const char*& 
 			t.upper[i] = mine.upper;
 			t.fore[i] = mine.fore;
 			t.hand[i] = mine.hand;
+			t.reach[i] = ArmLength(mine.upper, mine.fore, mine.hand) * kLimbStraightShare;
 		}
 	}
 	if (!has[0] && !has[1]) {
@@ -378,7 +380,7 @@ bool LayTorso(const GripEntry& e, SlotBones& b, bool write, float weight, UInt32
 			continue;
 		}
 		const Vec3 shoulder = BoneWorld(t.upper[i]).pos;
-		if (!TorsoPointFor(target, t.plan.nearLeft, shape, shoulder, BodyGripShare(b.place), points[i])) {
+		if (!TorsoPointFor(target, t.plan.nearLeft, shape, shoulder, BodyGripShare(b.place), points[i], t.reach[i])) {
 			return Refused(e, b, "no point on the victim's torso");
 		}
 		const bool planned =
@@ -652,7 +654,8 @@ GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {
 		}
 		const Vec3 none{0.0f, 0.0f, 0.0f};
 		best = TorsoFarthest(t.plan, ShapeOf(t), t.upper[0] != 0 ? BoneWorld(t.upper[0]).pos : none,
-		                     t.upper[1] != 0 ? BoneWorld(t.upper[1]).pos : none, BodyGripShare(0));
+		                     t.upper[1] != 0 ? BoneWorld(t.upper[1]).pos : none, BodyGripShare(0), t.reach[0],
+		                     t.reach[1]);
 	} else {
 		const ArmBones names = ArmBoneNames(VictimArmLeft(arm, StandsOn(walker, victim)));
 		const UInt32 upper = BoneNode(victimRoot, names.upper);
