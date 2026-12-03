@@ -811,6 +811,21 @@ void TestGrabPerson() {
 		g_services.log("Grab: people's test - %s within 4000 units", person == 0 ? "no person" : "no living walker");
 		return;
 	}
+	// Only the two in the world (their 3D loaded). Twice the test grabbed
+	// just after the placing (runs 2026-12-03 11:01 and 13:47, 0.5 s on): the
+	// hold did not play, and StepPeople let go in the same frame - "gone"
+	// (the walker not in the world) and "the one it held is down" (the person
+	// not in the world, or dead); the next test, 0.5 s later, held. Guessed
+	// from that: a reference just placed is on the process lists before its
+	// 3D is loaded. The line below says when it happens.
+	const bool personIn = Read(person + kRefNiNodeOffset) != 0;
+	const bool walkerIn = Read(walker + kRefNiNodeOffset) != 0;
+	if (!personIn || !walkerIn) {
+		g_services.log("Grab: people's test - %s not in the world yet (%08X, %08X), the next test waits",
+		               personIn ? "the walker" : (walkerIn ? "the person" : "the person and the walker"),
+		               FormIdOf(person), FormIdOf(walker));
+		return;
+	}
 	const UInt32 player = Player();
 	float dx = 0.0f;
 	float dy = 0.0f;
