@@ -75,6 +75,9 @@ struct GrabSettings {
 	UInt32 torsoPercent = 50;
 	bool testGrabTorso = false;
 	float testPersonDegrees = 90.0f;
+	// 4.27, a test switch (INI only): this long into a people's hold its
+	// first holder is moved off as if torn away (TestTearDue); 0: never.
+	float testTearSeconds = 0.0f;
 	// Flat (Nadi, 2026-10-28, "go A + B"): mashing the Block key wrenches the
 	// longest holder off - none more than StruggleGapSeconds apart, each
 	// costing StruggleFatigue; how many, StrugglePressesNeeded (0: off).
@@ -152,6 +155,38 @@ inline bool TestDue(float seconds, float& clock, float dt, bool anyoneHolds) {
 
 inline bool TestGrabDue(const GrabSettings& s, float& clock, float dt, bool anyoneHolds) {
 	return TestDue(s.testGrabSeconds, clock, dt, anyoneHolds);
+}
+
+// 4.27's tear test (INI only, TestTearSeconds; 0: never): `seconds` into a
+// people's hold its first holder is moved off as if torn away, past the
+// farthest reach, so the hand's ease-out (3b0c3b9) can be filmed. True in
+// the one frame `clock` passes `seconds`; the clock runs while a person is
+// held and starts again at 0 with the next hold.
+inline bool TestTearDue(float seconds, float& clock, float dt, bool holding) {
+	if (!(seconds > 0.0f) || !holding) {
+		clock = 0.0f;
+		return false;
+	}
+	const float before = clock;
+	clock += dt;
+	return before < seconds && clock >= seconds;
+}
+
+// Where the tear test moves the holder (person at px, py, holder at hx, hy):
+// `units` off the person on the line from him through it, as an offset
+// from the person. False, `dx` and `dy` left alone, for a holder on the
+// person's spot (under a unit: no line) or a place or distance that is no
+// number.
+inline bool TestTearOffset(float px, float py, float hx, float hy, float units, float& dx, float& dy) {
+	const float x = hx - px;
+	const float y = hy - py;
+	const float d = std::sqrt(x * x + y * y);
+	if (!(d >= 1.0f) || !(units > 0.0f) || !std::isfinite(d) || !std::isfinite(units)) {
+		return false;
+	}
+	dx = x / d * units;
+	dy = y / d * units;
+	return true;
 }
 
 // Where the test grab's `k`-th walker stands (4.25, TestGrabHolders): its

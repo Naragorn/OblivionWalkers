@@ -339,6 +339,36 @@ void TestTestGrab() {
 	Check(!walkers::TestDue(0.0f, people, 9.0f, false), "the people's test switch 0: never");
 	Check(!walkers::TestDue(3.0f, people, 2.0f, false) && walkers::TestDue(3.0f, people, 1.0f, false),
 	      "the people's test switch 3: due after 3 s with nobody held");
+	// 4.27's tear test: once a hold, its seconds into it.
+	float tear = 5.0f;
+	Check(!walkers::TestTearDue(0.0f, tear, 9.0f, true) && tear == 0.0f, "the tear test 0: never, the clock at 0");
+	tear = 2.0f;
+	Check(!walkers::TestTearDue(3.0f, tear, 9.0f, false) && tear == 0.0f,
+	      "nobody held: never, the clock back at 0 for the next hold");
+	Check(!walkers::TestTearDue(3.0f, tear, 2.0f, true) && tear == 2.0f, "2 s into the hold: not yet");
+	Check(walkers::TestTearDue(3.0f, tear, 1.0f, true), "3 s into the hold: due, in that frame");
+	Check(!walkers::TestTearDue(3.0f, tear, 0.1f, true) && !walkers::TestTearDue(3.0f, tear, 5.0f, true),
+	      "the same hold later: not again");
+	Check(!walkers::TestTearDue(3.0f, tear, 0.1f, false) && walkers::TestTearDue(3.0f, tear, 3.5f, true),
+	      "a new hold: due again, once its clock passes 3 s");
+	tear = 0.0f;
+	Check(!walkers::TestTearDue(3.0f, tear, std::nanf(""), true) && !walkers::TestTearDue(3.0f, tear, 5.0f, true) &&
+	          !walkers::TestTearDue(3.0f, tear, 1.0f, false) && walkers::TestTearDue(3.0f, tear, 5.0f, true),
+	      "a frame time that is no number: not due for that hold, the next hold is");
+	float tx = 0.0f;
+	float ty = 0.0f;
+	Check(walkers::TestTearOffset(100.0f, 200.0f, 130.0f, 240.0f, 150.0f, tx, ty) && std::fabs(tx - 90.0f) < 0.01f && std::fabs(ty - 120.0f) < 0.01f,
+	      "torn: 150 units off the person, on the line from him through its holder");
+	Check(walkers::TestTearOffset(0.0f, 0.0f, -38.0f, 0.0f, 150.0f, tx, ty) && std::fabs(tx + 150.0f) < 0.01f && std::fabs(ty) < 0.01f,
+	      "a holder west of him goes further west");
+	tx = 7.0f;
+	ty = 7.0f;
+	Check(!walkers::TestTearOffset(10.0f, 10.0f, 10.5f, 10.0f, 150.0f, tx, ty) && tx == 7.0f && ty == 7.0f,
+	      "a holder on the person's spot (under 1 unit): no line to go along, not moved");
+	Check(!walkers::TestTearOffset(0.0f, 0.0f, std::nanf(""), 40.0f, 150.0f, tx, ty) &&
+	          !walkers::TestTearOffset(0.0f, 0.0f, 40.0f, 0.0f, std::nanf(""), tx, ty) &&
+	          !walkers::TestTearOffset(0.0f, 0.0f, 40.0f, 0.0f, 0.0f, tx, ty),
+	      "a place or a distance that is no number, or no distance: not moved");
 	GrabSettings t;
 	Check(walkers::TestHoldersOf(t) == 1, "TestGrabHolders 1 by default: one walker as before");
 	t.testGrabHolders = 0;

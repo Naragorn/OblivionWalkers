@@ -114,6 +114,7 @@ PlayerHold g_lastHold = PlayerHold::Free;
 UInt32 g_refusalLines = 12;
 float g_testClock = 0.0f;
 float g_testPeopleClock = 0.0f;
+float g_testTearClock = 0.0f;
 Struggle g_struggle;
 // The presses needed now (StrugglePressesNeeded), looked at once a second
 // while held - the walkers near are counted off the process lists.
@@ -872,6 +873,34 @@ void TestGrabPerson() {
 	}
 }
 
+// 4.27's tear test (TestTearSeconds): the first holder of the first person
+// held moved this far off him, on the line from him through it - past the
+// farthest reach of any walker arm (GripIkLogic.h kGripMostReach, 2.5 arms
+// of about 36 units), so its hands ease out (3b0c3b9). It still holds: the
+// hold lets go only past TearFreeDistance.
+constexpr float kTestTearUnits = 150.0f;
+
+void TestTear() {
+	const HeldPerson& v = g_people.victims[0];
+	const UInt32 person = LookupForm(v.refId);
+	const UInt32 walkerId = v.g.count > 0 ? v.g.holders[0].refId : 0;
+	const UInt32 walker = walkerId != 0 ? LookupForm(walkerId) : 0;
+	float dx = 0.0f;
+	float dy = 0.0f;
+	if (!LooksLikeObject(person) || !LooksLikeObject(walker) ||
+	    !TestTearOffset(FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4),
+	                    FloatAt(walker + kRefPositionOffset), FloatAt(walker + kRefPositionOffset + 4), kTestTearUnits,
+	                    dx, dy)) {
+		g_services.log("Grab: tear test - no holder of %08X to move off", v.refId);
+		return;
+	}
+	char line[96];
+	std::snprintf(line, sizeof(line), "MoveTo %08X %.0f %.0f 0", v.refId, dx, dy);
+	const bool moved = g_services.console(walker, line);
+	g_services.log("Grab: tear test - walker %08X moved %.0f units off %08X (%d); it still holds", walkerId,
+	               kTestTearUnits, v.refId, moved ? 1 : 0);
+}
+
 // 4.25: a bite on a person - damage, or the last: it dies (and rises as the
 // dead do), or an essential one is let go.
 bool BitePerson(HeldPerson& v, UInt32 victim, const GrabEvent& ev) {
@@ -1286,6 +1315,9 @@ void StepGrabInGame(float dt) {
 		TestGrabPerson();
 	}
 	StepPeople(dt);
+	if (TestTearDue(g_settings->testTearSeconds, g_testTearClock, dt, g_people.count > 0)) {
+		TestTear();
+	}
 	StepLunges(player, dt);
 	StepHolderLunges(dt, &StillHolds);
 	SendGripHolds(dt);
@@ -1304,6 +1336,7 @@ void ResetGrabInGame() {
 	ResetGripIk();
 	ResetHolderLunges();
 	g_testPeopleClock = 0.0f;
+	g_testTearClock = 0.0f;
 	g_hitCount = 0;
 	g_freeRequestCount = 0;
 	for (HolderAnim& a : g_anims) {
