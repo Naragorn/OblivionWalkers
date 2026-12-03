@@ -6705,7 +6705,13 @@ the logic; every fix since was written test first.
   hand lies on; a body holder lunges in closer than before. Headset.
 - A person who fights back, a helper who strikes a holder off, an essential
   person: not run with hands laid on.
-- The frame-by-frame check was made for run 11:19 only.
+- Frame by frame, run 11:37 too (`rec-placed`, `rec-hold-4`, all 143 frames
+  each): the grab falls into the fade-in and shows no pop; after the kill
+  the held arm goes down over about 18 frames. One thing seen there that is
+  not the hands': at the killing bite the person, who had turned towards
+  the walker during the hold, faces front again within one frame. The run
+  with `HandsOn=0` shows the same turn, so it is older than 4.26; what
+  turns him (the engine at the death, or the hold's end) was not read.
 - The first run of the day (10:33) showed the person on the ground at the
   first mark; its log was lost to the wrapper's fault and it did not recur.
 - The stand and lunge distances (52, 45, the 23, the overshoot 15) are as
