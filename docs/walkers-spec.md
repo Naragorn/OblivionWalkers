@@ -6648,6 +6648,23 @@ single worst frames of the people runs (0.4 to 0.8 ms) are guessed to be a
 grip's first frame - the bones looked up by name and two log lines inside
 the timed step; not measured apart.
 
+**b02e48e in the game** (2026-12-03, the same scenes on later commits that
+carry it). The step counts a frame "not" laid on only while its grip has
+weight, so a holder that lunges in without weight adds none:
+- people, an arm, 12:38 (2845402, `grab-people/20261203-123802-slot1`):
+  835 frames, 10.2 us a frame, the worst 73.5 us; 833 laid on, 0 not; the
+  wrist on the point, 0.0 short - the plain grip as before;
+- four on the player, 13:03 (3b35819, `grab-crowd/20261203-130304-slot2`):
+  a body holder lunging in from 105 units logged "out of reach (weight
+  0.00)", and its grab's step counted 0 frames not laid on (2038 laid on).
+  Before b02e48e (11:42, above) such a lunge gave 5 to 10 frames not laid
+  on a grab. The 6 of that run's last grab were another case: a torso
+  holder whose hands had lain on (weight 1.00) and whose shoulder was then
+  93 units from its point, past the farthest reach - 4.27's ease-out
+  (3b0c3b9) is for it. Why that holder stood so far off was not read.
+- With 3b0c3b9 and the collar rule (bfb9145, batch 15:35 to 15:46, 4.27):
+  four runs, 0 frames not laid on in any grab.
+
 **What the runs showed** (people 11:37, `HandsOn=1`, the log's report line):
 865 grip frames laid on, none refused; the held wrist 26.8 units out from
 its shoulder (the arm 36.6 long); the walker's wrist on the point, 0.0
@@ -6689,8 +6706,6 @@ cases; all 55 unit tests PASS. The first version's tests were written after
 the logic; every fix since was written test first.
 
 **Open.**
-- b02e48e (the weight only while the hand reaches) is unit-tested, not yet
-  run in the game.
 - Two hands on one upper arm with places of their own: not seen - in the
   run of 11:42 the two body holders stood on different sides.
 - A body holder that stays short: one report "not reached, 8.3 short" with
