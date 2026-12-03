@@ -36,6 +36,11 @@ struct GripReach {
 };
 GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind);
 
+// 4.28: whether `holder`'s hand on `victim` was past its farthest reach at
+// the last frame drawn (GripPlan::tooFar). False without hands laid on
+// (HandsOn=0, the hook not in) or without such a grip.
+bool GripOutOfReach(UInt32 holder, UInt32 victim);
+
 // A load or a new game: no grips.
 void ResetGripIk();
 

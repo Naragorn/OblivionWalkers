@@ -475,6 +475,31 @@ void TestTable() {
 	      "the same hold: holder, victim, arm and kind");
 }
 
+// 4.28: the frame's verdict that a walker's hand is past its farthest reach
+// (GripPlan::tooFar), kept in its entry for the hold to ask (GrabLogic.h
+// StepGrab lets a person's holder go when it lasts).
+void TestOutOfReach() {
+	std::printf("Out of reach (4.28)\n");
+	GripTable t;
+	GripHold holds[2] = {Hold(0xC1, 0x50, Arm::Left), Hold(0xC2, 0x60, Arm::Body, GripKind::OnBody)};
+	walkers::StepGripTable(t, holds, 2, 0.1f);
+	Check(!EntryOf(t, 0xC1)->outOfReach && !walkers::GripOutOfReachIn(t, 0xC1, 0x50), "a new grip: not out of reach");
+	EntryOf(t, 0xC1)->outOfReach = true;
+	Check(walkers::GripOutOfReachIn(t, 0xC1, 0x50), "a frame found its hand out of reach: so it says");
+	Check(!walkers::GripOutOfReachIn(t, 0xC1, 0x60), "asked about another victim: no");
+	Check(!walkers::GripOutOfReachIn(t, 0xC2, 0x60), "the other holder: in reach");
+	Check(!walkers::GripOutOfReachIn(t, 0xC3, 0x50), "a walker with no grip: no");
+	walkers::StepGripTable(t, holds, 2, 0.1f);
+	Check(walkers::GripOutOfReachIn(t, 0xC1, 0x50), "the same hold named again: the verdict stays until a frame finds anew");
+	holds[0] = Hold(0xC1, 0x70, Arm::Right);
+	walkers::StepGripTable(t, holds, 2, 0.1f);
+	Check(!EntryOf(t, 0xC1)->outOfReach && !walkers::GripOutOfReachIn(t, 0xC1, 0x70),
+	      "the same walker on another victim: in reach until a frame finds otherwise");
+	EntryOf(t, 0xC2)->outOfReach = true;
+	walkers::StepGripTable(t, holds, 1, 1.0f);
+	Check(EntryOf(t, 0xC2) == nullptr && !walkers::GripOutOfReachIn(t, 0xC2, 0x60), "let go and eased out: no verdict left");
+}
+
 void TestDepthUnder() {
 	std::printf("A bone under another through a skeleton's own nodes\n");
 	// 1 the upper arm, 2 a node of the skeleton's own ("ReScale R UpperArm"), 3
@@ -586,6 +611,7 @@ int main() {
 	TestWeight();
 	TestHand();
 	TestTable();
+	TestOutOfReach();
 	TestArmTurns();
 	TestDepthUnder();
 	TestPendingTime();

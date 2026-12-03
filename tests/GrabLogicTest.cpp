@@ -134,7 +134,7 @@ void TestHold() {
 	      "the holder: no step and no pace either, it stands at the arm it holds");
 }
 
-HolderView Near(float distance = 80.0f) { return HolderView{true, false, distance}; }
+HolderView Near(float distance = 80.0f) { return HolderView{true, false, distance, false}; }
 
 void TestBites() {
 	std::printf("The bites\n");
@@ -226,26 +226,26 @@ void TestLetGo() {
 	      "the second blow: it lets go (StruggleHits 2)");
 	Check(!walkers::OnStruck(g, s, 0xFF000D09), "a blow on a walker that holds nothing: nothing");
 	GrabEvent ev[8];
-	HolderView dead[1] = {HolderView{true, true, 80.0f}};
+	HolderView dead[1] = {HolderView{true, true, 80.0f, false}};
 	UInt32 n = walkers::StepGrab(g, s, 0.1f, dead, ev, 8);
 	Check(n == 1 && ev[0].kind == GrabEvent::Release && ev[0].why == LetGo::Dead && ev[0].arm == Arm::Left &&
 	          g.count == 0,
 	      "a holder cut down: it lets go");
 	walkers::TryGrab(g, s, 0xFF000D03, Arm::Right, 0, &arm);
-	HolderView apart[1] = {HolderView{true, false, 161.0f}};
+	HolderView apart[1] = {HolderView{true, false, 161.0f, false}};
 	n = walkers::StepGrab(g, s, 0.1f, apart, ev, 8);
 	Check(n == 0 && g.count == 1, "161 units apart (VR's room, a shove): still held - walking off frees no one");
-	HolderView far[1] = {HolderView{true, false, 1001.0f}};
+	HolderView far[1] = {HolderView{true, false, 1001.0f, false}};
 	n = walkers::StepGrab(g, s, 0.1f, far, ev, 8);
 	Check(n == 1 && ev[0].why == LetGo::TornFree && g.count == 0,
 	      "1001 units apart (a door, a teleport): torn free (TearFreeDistance 1000)");
 	walkers::TryGrab(g, s, 0xFF000D04, Arm::Right, 0, &arm);
-	HolderView gone[1] = {HolderView{false, false, 0.0f}};
+	HolderView gone[1] = {HolderView{false, false, 0.0f, false}};
 	n = walkers::StepGrab(g, s, 0.1f, gone, ev, 8);
 	Check(n == 1 && ev[0].why == LetGo::Gone && g.count == 0, "a holder not found any more: gone");
 	walkers::TryGrab(g, s, 0xFF000D05, Arm::Right, 0, &arm);
 	walkers::TryGrab(g, s, 0xFF000D06, Arm::Left, 0, &arm);
-	HolderView mixed[2] = {HolderView{true, true, 80.0f}, Near()};
+	HolderView mixed[2] = {HolderView{true, true, 80.0f, false}, Near()};
 	n = walkers::StepGrab(g, s, 0.1f, mixed, ev, 8);
 	Check(n == 1 && g.count == 1 && g.holders[0].refId == 0xFF000D06,
 	      "the first of two lets go: the other moves up, its view next step at index 0");
@@ -259,6 +259,98 @@ void TestLetGo() {
 	zero.struggleHits = 0;
 	walkers::TryGrab(g, zero, 0xFF000D08, Arm::Right, 0, &arm);
 	Check(walkers::OnStruck(g, zero, 0xFF000D08), "StruggleHits 0 counts as 1: a blow frees");
+}
+
+// 4.28 (Nadi, 2026-12-03: "ja"): a holder whose hands stay out of reach of
+// the one it holds (GripIk's verdict, past the farthest reach) lets go after
+// kOutOfReachLetGoSeconds in one stretch. Only a person's holders get the
+// verdict; the player's views never carry it (4.19: walking off frees no one).
+HolderView OutOfReach(float distance = 150.0f) { return HolderView{true, false, distance, true}; }
+
+void TestOutOfReach() {
+	std::printf("Out of reach (4.28)\n");
+	Check(walkers::kOutOfReachLetGoSeconds == 0.5f, "half a second (Nadi, 2026-12-03)");
+	GrabSettings s;
+	s.chancePercent = 100;
+	GrabState g;
+	Arm arm = Arm::None;
+	walkers::TryGrab(g, s, 0xFF000E01, Arm::Right, 0, &arm, true, true);
+	GrabEvent ev[8];
+	HolderView out[1] = {OutOfReach()};
+	HolderView in[1] = {Near(150.0f)};
+	Check(walkers::StepGrab(g, s, 0.3f, out, ev, 8) == 0 && g.count == 1, "0.3 s out of reach: still held");
+	Check(walkers::StepGrab(g, s, 0.1f, in, ev, 8) == 0 && g.count == 1 && g.holders[0].outOfReachSeconds == 0.0f,
+	      "back in reach for a frame: the time starts anew");
+	Check(walkers::StepGrab(g, s, 0.3f, out, ev, 8) == 0 && g.count == 1,
+	      "0.3 s out again: still held - 0.6 s out in all, but not in one stretch");
+	UInt32 n = walkers::StepGrab(g, s, 0.2f, out, ev, 8);
+	Check(n == 1 && ev[0].kind == GrabEvent::Release && ev[0].why == LetGo::OutOfReach && ev[0].refId == 0xFF000E01 &&
+	          ev[0].arm == Arm::Body && g.count == 0,
+	      "0.5 s out of reach in one stretch: it lets go");
+	// At the game's pace: 72 frames a second.
+	walkers::TryGrab(g, s, 0xFF000E02, Arm::Right, 0, &arm, true);
+	UInt32 frames = 0;
+	while (g.count == 1 && frames < 100) {
+		walkers::StepGrab(g, s, 1.0f / 72.0f, out, ev, 8);
+		++frames;
+	}
+	Check(frames == 36 || frames == 37, "at 72 frames a second: it lets go at the 36th or 37th frame out of reach");
+	// Its bite due in the frame it lets go: no bite - the lets go come first.
+	walkers::TryGrab(g, s, 0xFF000E03, Arm::Right, 0, &arm, true);
+	Check(walkers::StepGrab(g, s, 3.6f, in, ev, 8) == 0, "held 3.6 s in reach: no bite yet");
+	n = walkers::StepGrab(g, s, 0.5f, out, ev, 8);
+	Check(n == 1 && ev[0].kind == GrabEvent::Release && ev[0].why == LetGo::OutOfReach && g.bites == 0,
+	      "out of reach for the half second its bite falls in: it lets go and does not bite");
+	// Two holders: only the one out of reach lets go; the other bites on.
+	walkers::TryGrab(g, s, 0xFF000E04, Arm::Right, 0, &arm, true);
+	walkers::TryGrab(g, s, 0xFF000E05, Arm::Left, 0, &arm, true);
+	HolderView mixed[2] = {OutOfReach(), Near()};
+	n = walkers::StepGrab(g, s, 0.5f, mixed, ev, 8);
+	Check(n == 1 && ev[0].refId == 0xFF000E04 && g.count == 1 && g.holders[0].refId == 0xFF000E05,
+	      "two holders, one out of reach: that one lets go, the other holds on");
+	HolderView rest[1] = {Near()};
+	n = walkers::StepGrab(g, s, 3.5f, rest, ev, 8);
+	Check(n == 1 && ev[0].kind == GrabEvent::Bite && ev[0].refId == 0xFF000E05, "and the other still bites");
+	walkers::ResetGrab(g);
+	// What decides is the hands, not the distance between the two.
+	walkers::TryGrab(g, s, 0xFF000E06, Arm::Right, 0, &arm, true);
+	HolderView close[1] = {OutOfReach(10.0f)};
+	n = walkers::StepGrab(g, s, 0.5f, close, ev, 8);
+	Check(n == 1 && ev[0].why == LetGo::OutOfReach, "10 units apart but its hands out of reach (the one held fell): it lets go");
+	walkers::TryGrab(g, s, 0xFF000E07, Arm::Right, 0, &arm, true);
+	n = walkers::StepGrab(g, s, 5.0f, in, ev, 8);
+	Check(g.count == 1 && n == 1 && ev[0].kind == GrabEvent::Bite,
+	      "150 units apart, its hands in reach (no verdict, the player's hold): held, and it bites");
+	walkers::ResetGrab(g);
+	// The other reasons come first.
+	walkers::TryGrab(g, s, 0xFF000E08, Arm::Right, 0, &arm, true);
+	HolderView deadOut[1] = {HolderView{true, true, 150.0f, true}};
+	walkers::StepGrab(g, s, 0.3f, out, ev, 8);
+	n = walkers::StepGrab(g, s, 0.3f, deadOut, ev, 8);
+	Check(n == 1 && ev[0].why == LetGo::Dead, "cut down while out of reach: cut down");
+	walkers::TryGrab(g, s, 0xFF000E09, Arm::Right, 0, &arm, true);
+	HolderView farOut[1] = {OutOfReach(1001.0f)};
+	n = walkers::StepGrab(g, s, 0.5f, farOut, ev, 8);
+	Check(n == 1 && ev[0].why == LetGo::TornFree, "1001 units apart and out of reach: torn free");
+	walkers::TryGrab(g, s, 0xFF000E0A, Arm::Right, 0, &arm, true);
+	HolderView goneOut[1] = {HolderView{false, false, 0.0f, true}};
+	n = walkers::StepGrab(g, s, 0.5f, goneOut, ev, 8);
+	Check(n == 1 && ev[0].why == LetGo::Gone, "not found (a verdict left over): gone");
+	// A new holder starts its time at nothing, also in the slot a holder
+	// out of reach had.
+	walkers::TryGrab(g, s, 0xFF000E0B, Arm::Right, 0, &arm, true);
+	walkers::TryGrab(g, s, 0xFF000E0C, Arm::Right, 0, &arm, true);
+	HolderView secondOut[2] = {Near(), OutOfReach()};
+	walkers::StepGrab(g, s, 0.4f, secondOut, ev, 8);
+	Check(g.count == 2 && g.holders[1].refId == 0xFF000E0C && g.holders[1].outOfReachSeconds > 0.39f,
+	      "the second holder 0.4 s out of reach");
+	Check(!walkers::OnStruck(g, s, 0xFF000E0C) && walkers::OnStruck(g, s, 0xFF000E0C) && g.count == 1,
+	      "struck off before the half second");
+	walkers::TryGrab(g, s, 0xFF000E0D, Arm::Right, 0, &arm, true);
+	Check(g.count == 2 && g.holders[1].refId == 0xFF000E0D && g.holders[1].outOfReachSeconds == 0.0f,
+	      "a new holder in that slot: no time out of reach carried over");
+	HolderView newOut[2] = {Near(), OutOfReach()};
+	Check(walkers::StepGrab(g, s, 0.2f, newOut, ev, 8) == 0 && g.count == 2, "out of reach 0.2 s: still held");
 }
 
 void TestBitesForgotten() {
@@ -648,6 +740,8 @@ void TestTexts() {
 	          walkers::SayFor(LetGo::Dead) == walkers::GrabSay::None &&
 	          walkers::SayFor(LetGo::PlayerDown) == walkers::GrabSay::None,
 	      "free said when the player broke free; a holder cut down or the player down: nothing more");
+	Check(walkers::SayFor(LetGo::OutOfReach) == walkers::GrabSay::None,
+	      "a holder out of reach (4.28, a person's only): nothing said");
 }
 
 void TestRefusalNames() {
@@ -663,6 +757,7 @@ void TestRefusalNames() {
 	          std::strcmp(walkers::RefusalName(GrabRefusal::Full), "held by as many as may hold") == 0 &&
 	          std::strcmp(walkers::LetGoName(LetGo::Helped), "struck off by a helper") == 0 &&
 	          std::strcmp(walkers::LetGoName(LetGo::VictimDown), "the one it held is down") == 0 &&
+	          std::strcmp(walkers::LetGoName(LetGo::OutOfReach), "its hands out of reach") == 0 &&
 	          std::strcmp(walkers::ArmName(Arm::Body), "body") == 0,
 	      "each reason has its words");
 }
@@ -840,6 +935,7 @@ int main() {
 	TestBites();
 	TestBiteDamage();
 	TestLetGo();
+	TestOutOfReach();
 	TestBitesForgotten();
 	TestMessage();
 	TestTestGrab();

@@ -6962,7 +6962,7 @@ a time:**
   and bites with nothing laid on. In play a holder stood 93 units off once
   (13:03, cause not read). Nadi's to decide: let go when the hands stay past
   their reach (small: a pure rule, the tick, the tear test shows it), or
-  step back in, or leave it.
+  step back in, or leave it. Decided 2026-12-03: it lets go (4.28).
 
 | Run (batch 5) | Frames | Mean a frame | Worst frame | Laid on | Not |
 | --- | --- | --- | --- | --- | --- |
@@ -6976,8 +6976,8 @@ exclusive runs).
 **Open:**
 - 88bb4c0 (the test waits for the world): run, but its wait not needed in
   batch 5 - whether it ends the immediate let-go is not proven;
-- a holder past its reach keeps holding and biting (above) - Nadi's to
-  decide;
+- a holder past its reach keeps holding and biting (above) - decided
+  2026-12-03 (Nadi: it lets go after half a second) and built, 4.28;
 - the shortfalls left in test grabs: two of four on the player in batch 4,
   in batch 5 4.9 from the front and 7.0, 7.4 from behind - cause not read;
   each value is the first frame at weight 1.00 only;
@@ -6993,6 +6993,108 @@ exclusive runs).
 - the balance of `TorsoPercent=50` in VR (above);
 - the view rule: how the 60 degrees feel against the headset's picture, and
   the head turned away from the body (the view is the body's heading).
+
+### 4.28 Out of reach: a person's holder lets go (Nadi, 2026-12-03, asked whether a walker torn off a person should let go once its hands have not got there for half a second: "ja"; BUILT 2026-12-03, unit tests PASS, RUN IN THE GAME 2026-12-03 in the tear test; the headset open)
+
+**Why.** 4.27's tear test (batch 5): the walker moved 150 units off the
+bandit it held bit on three times and killed him, its hands eased out. The
+hold let go only past `TearFreeDistance` (1000).
+
+**The rule.**
+- A walker holding a person lets go when its hands stay out of reach of
+  that person for half a second in one stretch (`kOutOfReachLetGoSeconds`,
+  GrabLogic.h). The let-go plays as for every other reason; the log says
+  "its hands out of reach".
+- Out of reach is the hand's own verdict, the one the ease-out already acts
+  on (4.26, 4.27: `GripPlan::tooFar`): the point it holds lies past the
+  farthest reach, 2.5 arms from its shoulder (about 90 units); for a torso
+  holder, either hand. Short of that - a hand some units short, an arm
+  pointing straight at the grip - it holds on. The arm eases out over about
+  0.26 s (batch 5), so the walker lets go about a quarter second after its
+  hands came down.
+- Back in reach for one frame, the half second starts anew.
+- Cut down, gone or torn free (`TearFreeDistance`) come first.
+- A person's holders only. The player's hold stays as 4.19 has it: walking
+  off - VR's room, a shove - frees no one (Nadi, 2026-10-30); only
+  `TearFreeDistance` lets go there. The player's holder views never carry
+  the verdict.
+- Only with hands laid on (`HandsOn=1` and the hook in, 4.26). Without them
+  there is no verdict, and nothing changes.
+- No setting, as the farthest reach has none: the half second is Nadi's
+  number, nothing a player tunes (a setting would be LINK's too, AGENTS.md).
+
+**Where it is decided.** GripIk.cpp's step before the world is drawn keeps
+each grip's verdict of that frame in its entry (`GripEntry::outOfReach`, set
+from `LayOn`: `LayTorso`, and `LayArm`'s `tooFar` for the walker's arm; the
+held arm raised to meet the hand decides nothing). The tick asks for each
+person's holder (`GripOutOfReach(holder, victim)`: a look through the grip
+table's 36 entries that stops at the holder's), and `StepGrab` keeps the time
+(`Holder::outOfReachSeconds`) and lets go (`LetGo::OutOfReach`).
+
+**Cost.** Per frame, for each person's holder, one look through at most 36
+entries - derived, not measured on its own; the grip step's own cost is in
+the table below.
+
+**Unit tests.** Red - the headers copied without the rule (and the table
+without its reset and the victim's check): 8 checks of GrabLogicTest and 2
+of GripIkLogicTest fail. Green: both PASS, all 56 tests PASS.
+- GrabLogicTest "Out of reach (4.28)": 0.3 s out of reach: held; back in
+  reach for a frame: the time starts anew; 0.3 s out again (0.6 s in all,
+  not in one stretch): held; 0.2 s more: it lets go (`OutOfReach`, its arm
+  named); at 72 frames a second it lets go at the 36th or 37th frame; a bite
+  due in that half second does not come; of two holders only the one out of
+  reach lets go, the other bites on; 10 units apart but out of reach: it
+  lets go; 150 units apart, in reach (the player's hold): held, and it
+  bites; cut down, torn free and gone come first; a new holder starts at
+  nothing in the slot of one that was out of reach. "Letting go" and "The
+  messages": its words "its hands out of reach", nothing said on the screen.
+- GripIkLogicTest "Out of reach (4.28)": a new grip is not out of reach;
+  the verdict counts for its own victim only; another holder or a walker
+  with no grip: no; the same hold named again keeps it until a frame finds
+  anew; the same walker on another victim: reset; let go and eased out: no
+  verdict left.
+
+**In the game.** The tear test as in 4.27's batch 5 (`TestPersonDegrees=50`,
+`TestTearSeconds=3`; the people scenario's `TestPeopleGrabSeconds=0.5`):
+- Before, `grab-people/20261203-155722-slot1` (batch 5's run on 40f46d8,
+  the hold as on main eb0f067): 1 grab, 1 tear, then 3 bites from 150
+  units; the third killed the bandit ("lets go - the one it held is down").
+- After, `grab-people/20261203-172833-slot4` (branch out-of-reach-1203, DLL
+  5e19c62c): 52 grabs, 51 tears, 51 let-gos "its hands out of reach", 0
+  bites; the bandit stands to the end. The test grabs again half a second
+  after each let-go (`TestPeopleGrabSeconds=0.5`), so the run is one cycle
+  after another: grabbed, held 3 s, torn off, let go, grabbed again. The
+  grip step's lines (20 of the 51 cycles, its line budget) give a cycle's
+  frames: 213 laid on (median; 3.0 s at 72 fps), 18 easing out, and 38
+  (median; 27 to 39) from the tear to the grip's end - about 0.53 s at 72
+  fps: the half second, the verdict a frame late, and the frame the entry
+  goes.
+- The films (right eye, 1280 wide; the after run went beside two of OBVR's
+  slot runs, so grab-0, grab-1, hold-2 and bite-1 came out short, 15 to 42
+  frames): before, the torn walker stands off with its arms raised for the
+  rest of the hold, and at hold-4 the bandit falls; after, at hold-1 it
+  lets go, the test sets it back beside the bandit, and it grabs again.
+
+| Run | Cycles | Frames a cycle | Mean a frame | Worst frame | Laid on | Not |
+| --- | --- | --- | --- | --- | --- | --- |
+| before: batch 5's tear | 1 | 864 | 2.1 us | 25.9 us | 215 | 19 |
+| after: 20 of 51 cycles, median (range) | 20 | 251 (212 to 254) | 7.6 us (5.2 to 10.6) | 40.4 us (25.5 to 307.3) | 213 (179 to 215) | 18 (15 to 19) |
+
+The means do not compare: 630 of batch 5's 864 frames only asked about a
+grip with no weight, which costs little; here 213 of 251 had the hands laid
+on (batch 5's front run, laid on throughout: 4.5 us a frame). The after run
+went beside two other slot runs. The rule's own work - two flags in the
+grip step, one look in the table in the tick - was not measured on its own.
+
+**Open:**
+- a person knocked down while held: the shoulders low, the hands may be out
+  of reach, and the walker then lets go after half a second - by the rule,
+  not run;
+- the lunge past the farthest reach (about 0.13 s at most) is derived from
+  `LungeTime` and its easing, not measured;
+- a holder pushed off over several frames: not filmed (the tear test moves
+  it within one frame);
+- the headset.
 
 ## State-change audit (2026-11-28)
 

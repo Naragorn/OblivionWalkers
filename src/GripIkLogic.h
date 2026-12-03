@@ -521,6 +521,11 @@ struct GripEntry {
 	// it, each frame). The weight rises only while it does: a grip starts and
 	// comes back from nothing, never at the weight the time alone would give.
 	bool reaches = false;
+	// 4.28: the frame before found the walker's hand past its farthest reach
+	// (GripPlan::tooFar; a torso holder's either hand) - the engine's side
+	// sets it each frame. A person's hold lets go when that lasts
+	// (GrabLogic.h kOutOfReachLetGoSeconds).
+	bool outOfReach = false;
 	UInt32 serial = 0;
 };
 
@@ -559,6 +564,7 @@ inline void StepGripTable(GripTable& t, const GripHold* holds, UInt32 count, flo
 			mine->hold = h;
 			mine->weight = 0.0f;
 			mine->reaches = false;
+			mine->outOfReach = false;
 			mine->serial = ++t.serials;
 		} else if (mine == nullptr && free != nullptr) {
 			mine = free;
@@ -581,6 +587,17 @@ inline void StepGripTable(GripTable& t, const GripHold* holds, UInt32 count, flo
 			--t.used;
 		}
 	}
+}
+
+// 4.28: whether the frame before found `holder`'s hand on `victim` past its
+// farthest reach; false with no such grip (another victim, none at all).
+inline bool GripOutOfReachIn(const GripTable& t, UInt32 holder, UInt32 victim) {
+	for (const GripEntry& e : t.entries) {
+		if (e.hold.holder == holder) {
+			return e.hold.victim == victim && e.outOfReach;
+		}
+	}
+	return false;
 }
 
 // ------------------------------------------------------------ The hook

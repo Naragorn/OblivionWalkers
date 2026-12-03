@@ -65,6 +65,7 @@ struct SlotBones {
 	UInt8 place = 0;  // a torso holder's place on the upper arm (BodyGripShare)
 	TorsoSlot torso;
 	const char* lastWhy = "";
+	bool outOfReach = false;  // 4.28: the last LayOn found the walker's hand past its farthest reach
 };
 SlotBones g_bones[kGripMost];
 
@@ -249,10 +250,12 @@ void WriteArm(UInt32 upper, UInt32 fore, const ArmSolve& solved) {
 
 // One arm solved and, with `write`, written. `write` false: only whether it
 // can be laid on (and where it would end). False past the farthest reach
-// too - there the arm is still written, so a grip that had weight eases out.
+// too, with `tooFar` - there the arm is still written, so a grip that had
+// weight eases out.
 bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
-            bool write, LimbSolve& solved, const char*& why) {
+            bool write, LimbSolve& solved, const char*& why, bool& tooFar) {
 	ArmSolve arm;
+	tooFar = false;
 	if (!SolveArm(upper, fore, hand, right, side, point, weight, arm, why)) {
 		return false;
 	}
@@ -260,6 +263,7 @@ bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float sid
 	if (write) {
 		WriteArm(upper, fore, arm);
 	}
+	tooFar = arm.tooFar;
 	return !arm.tooFar;
 }
 
@@ -406,7 +410,9 @@ bool LayTorso(const GripEntry& e, SlotBones& b, bool write, float weight, UInt32
 	}
 	if (tooFar) {
 		// Past the farthest reach: written with the weight it still has, so
-		// it eases out; the grip does not hold.
+		// it eases out; the grip does not hold, and the hold lets go when
+		// that lasts (4.28).
+		b.outOfReach = true;
 		return Refused(e, b, why);
 	}
 	b.lastWhy = "";
@@ -434,6 +440,7 @@ bool LayTorso(const GripEntry& e, SlotBones& b, bool write, float weight, UInt32
 bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 	// Asked without a weight yet: as it would lie at full weight.
 	const float weight = write ? e.weight : 1.0f;
+	b.outOfReach = false;
 	const UInt32 walker = LookupForm(e.hold.holder);
 	const UInt32 victim = LookupForm(e.hold.victim);
 	const UInt32 walkerRoot = LooksLikeObject(walker) ? Read(walker + kRefNiNodeOffset) : 0;
@@ -460,9 +467,10 @@ bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 	const float armLength = ArmLength(b.victimUpper, b.victimFore, b.victimHand);
 	Vec3 meet{};
 	LimbSolve held;
+	bool heldTooFar = false;  // the held arm only comes up to meet the hand: its reach decides nothing
 	if (HeldWristPoint(victimShoulder, armLength, walkerShoulder, meet) &&
 	    LayArm(b.victimUpper, b.victimFore, b.victimHand, RightOf(victimRoot), b.victimLeft ? -1.0f : 1.0f, meet, weight,
-	           write, held, why)) {
+	           write, held, why, heldTooFar)) {
 		elbow = held.joint;
 		wrist = held.end;
 		wristOut = Length(Sub(wrist, victimShoulder));
@@ -473,7 +481,7 @@ bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 	}
 	LimbSolve mine;
 	if (!LayArm(b.upper, b.fore, b.hand, RightOf(walkerRoot), b.side == WalkerHand::Left ? -1.0f : 1.0f, point, weight,
-	            write, mine, why)) {
+	            write, mine, why, b.outOfReach)) {
 		if (b.lastWhy != why && g_lines > 0 && g_log != nullptr) {
 			g_log("Grip: walker %08X's shoulder at %.1f %.1f %.1f, the point at %.1f %.1f %.1f - %.1f units; the "
 			      "victim's shoulder at %.1f %.1f %.1f",
@@ -547,6 +555,7 @@ void __cdecl GripStep() {
 		// whether it could be, and the weight rises from the next frame on.
 		const bool write = e.weight > 0.0f;
 		e.reaches = LayOn(e, g_bones[i], write);
+		e.outOfReach = g_bones[i].outOfReach;
 		if (write) {
 			++(e.reaches ? g_cost.laid : g_cost.refused);
 		}
@@ -681,6 +690,8 @@ GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {
 	reach.y = point.y;
 	return reach;
 }
+
+bool GripOutOfReach(UInt32 holder, UInt32 victim) { return g_installed && GripOutOfReachIn(g_table, holder, victim); }
 
 void ResetGripIk() {
 	g_table = GripTable{};

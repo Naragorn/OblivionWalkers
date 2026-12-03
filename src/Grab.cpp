@@ -876,8 +876,8 @@ void TestGrabPerson() {
 // 4.27's tear test (TestTearSeconds): the first holder of the first person
 // held moved this far off him, on the line from him through it - past the
 // farthest reach of any walker arm (GripIkLogic.h kGripMostReach, 2.5 arms
-// of about 36 units), so its hands ease out (3b0c3b9). It still holds: the
-// hold lets go only past TearFreeDistance.
+// of about 36 units), so its hands ease out (3b0c3b9) and, out of reach
+// that long, it lets go (4.28, kOutOfReachLetGoSeconds).
 constexpr float kTestTearUnits = 150.0f;
 
 void TestTear() {
@@ -897,8 +897,8 @@ void TestTear() {
 	char line[96];
 	std::snprintf(line, sizeof(line), "MoveTo %08X %.0f %.0f 0", v.refId, dx, dy);
 	const bool moved = g_services.console(walker, line);
-	g_services.log("Grab: tear test - walker %08X moved %.0f units off %08X (%d); it still holds", walkerId,
-	               kTestTearUnits, v.refId, moved ? 1 : 0);
+	g_services.log("Grab: tear test - walker %08X moved %.0f units off %08X (%d)", walkerId, kTestTearUnits, v.refId,
+	               moved ? 1 : 0);
 }
 
 // 4.25: a bite on a person - damage, or the last: it dies (and rises as the
@@ -959,7 +959,7 @@ void StepPeople(float dt) {
 		}
 		const float px = FloatAt(victim + kRefPositionOffset);
 		const float py = FloatAt(victim + kRefPositionOffset + 4);
-		HolderView views[kGrabMostHolders];
+		HolderView views[kGrabMostHolders] = {};
 		for (UInt32 i = 0; i < v.g.count; ++i) {
 			const UInt32 actor = LookupForm(v.g.holders[i].refId);
 			const bool here = LooksLikeObject(actor) && Read(actor + kRefNiNodeOffset) != 0;
@@ -968,6 +968,9 @@ void StepPeople(float dt) {
 			const float hx = here ? FloatAt(actor + kRefPositionOffset) - px : 0.0f;
 			const float hy = here ? FloatAt(actor + kRefPositionOffset + 4) - py : 0.0f;
 			views[i].distance = std::sqrt(hx * hx + hy * hy);
+			// 4.28: its hands out of reach of the person - it lets go when
+			// that lasts (GrabLogic.h kOutOfReachLetGoSeconds).
+			views[i].outOfReach = here && GripOutOfReach(v.g.holders[i].refId, victimId);
 		}
 		GrabEvent events[8];
 		const UInt32 n = StepGrab(v.g, *g_settings, dt, v.g.count > 0 ? views : nullptr, events, 8);
@@ -1272,7 +1275,9 @@ void StepGrabInGame(float dt) {
 	if (TestGrabDue(*g_settings, g_testClock, dt, g_state.count > 0)) {
 		TestGrab(player);
 	}
-	HolderView views[kGrabMostHolders];
+	// The player's holders never let go out of reach (4.19: walking off -
+	// VR's room, a shove - frees no one): their views' outOfReach stays false.
+	HolderView views[kGrabMostHolders] = {};
 	const float px = FloatAt(player + kRefPositionOffset);
 	const float py = FloatAt(player + kRefPositionOffset + 4);
 	for (UInt32 i = 0; i < g_state.count; ++i) {

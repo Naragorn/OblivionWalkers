@@ -159,7 +159,8 @@ inline bool TestGrabDue(const GrabSettings& s, float& clock, float dt, bool anyo
 
 // 4.27's tear test (INI only, TestTearSeconds; 0: never): `seconds` into a
 // people's hold its first holder is moved off as if torn away, past the
-// farthest reach, so the hand's ease-out (3b0c3b9) can be filmed. True in
+// farthest reach, so the hand's ease-out (3b0c3b9) and its letting go
+// (4.28, kOutOfReachLetGoSeconds later) can be filmed. True in
 // the one frame `clock` passes `seconds`; the clock runs while a person is
 // held and starts again at 0 with the next hold.
 inline bool TestTearDue(float seconds, float& clock, float dt, bool holding) {
@@ -376,6 +377,7 @@ struct Holder {
 	Arm arm = Arm::None;
 	float biteClock = 0.0f;
 	UInt32 hitsTaken = 0;
+	float outOfReachSeconds = 0.0f;  // 4.28: its hands out of reach, in one stretch
 };
 
 struct GrabState {
@@ -524,13 +526,28 @@ enum class LetGo : UInt8 {
 	Shaken,
 	Helped,      // 4.25: a blow by someone else than its victim
 	VictimDown,  // 4.25: the person it held died, or was let go at the last bite
+	OutOfReach,  // 4.28: its hands out of reach of the person it held, kOutOfReachLetGoSeconds on end
 };
+
+// 4.28 (Nadi, 2026-12-03, "ja" to letting go after half a second): a holder
+// whose hands stay out of reach this long in one stretch lets go - torn or
+// pushed off the person it held, it bit on from 150 units before (spec 4.27,
+// batch 5). Out of reach is GripIk's verdict, past the farthest reach
+// (GripIkLogic.h kGripMostReach): the arm eases out there over about 0.26 s
+// (measured, batch 5), so the walker lets go a quarter second after its
+// hands came down. A lunge is past that reach for about 0.13 s at most
+// (derived from LungeTime and its easing for an arm of 36 units, not measured).
+inline constexpr float kOutOfReachLetGoSeconds = 0.5f;
 
 // A holder as the game has it this frame, in the order of GrabState::holders.
 struct HolderView {
 	bool found;      // the reference is still there
 	bool dead;
 	float distance;  // to the player, units
+	// 4.28: GripIk found its hands out of reach of the one it holds at the
+	// last frame drawn. A person's holders only: the player's never carry it
+	// (4.19, walking off - VR's room, a shove - frees no one).
+	bool outOfReach;
 };
 
 struct GrabEvent {
@@ -574,6 +591,8 @@ inline UInt32 StepGrab(GrabState& g, const GrabSettings& s, float dt, const Hold
 	LetGo why[kGrabMostHolders] = {};
 	for (UInt32 i = 0; i < g.count; ++i) {
 		const HolderView& v = views[i];
+		Holder& h = g.holders[i];
+		h.outOfReachSeconds = v.found && v.outOfReach ? h.outOfReachSeconds + dt : 0.0f;
 		if (!v.found) {
 			letGo[i] = true;
 			why[i] = LetGo::Gone;
@@ -583,6 +602,9 @@ inline UInt32 StepGrab(GrabState& g, const GrabSettings& s, float dt, const Hold
 		} else if (v.distance > s.tearFreeDistance) {
 			letGo[i] = true;
 			why[i] = LetGo::TornFree;
+		} else if (h.outOfReachSeconds >= kOutOfReachLetGoSeconds) {
+			letGo[i] = true;
+			why[i] = LetGo::OutOfReach;
 		}
 	}
 	for (UInt32 k = g.count; k > 0; --k) {
@@ -914,6 +936,7 @@ inline const char* LetGoName(LetGo why) {
 		case LetGo::Struggled: return "wrenched off";
 		case LetGo::Helped: return "struck off by a helper";
 		case LetGo::VictimDown: return "the one it held is down";
+		case LetGo::OutOfReach: return "its hands out of reach";
 		default: return "gone";
 	}
 }
