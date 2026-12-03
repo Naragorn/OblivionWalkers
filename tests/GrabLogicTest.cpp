@@ -341,6 +341,17 @@ void TestTestGrab() {
 	      "turned 90 degrees clockwise off the line: east of the person, facing west at him");
 	Check(!walkers::BeyondVictim(5.0f, 5.0f, 5.0f, 5.0f, 62.0f, 0.0f, ox, oy, face),
 	      "the person on the player's spot: no direction, no placing");
+	float sx = 0.0f;
+	float sy = 0.0f;
+	float sface = 0.0f;
+	walkers::SpotBefore(10.0f, 20.0f, 0.0f, 110.0f, sx, sy, sface);
+	Check(std::fabs(sx - 10.0f) < 0.01f && std::fabs(sy - 130.0f) < 0.01f && std::fabs(sface - 3.14159f) < 0.001f,
+	      "the people's test person: 110 before a player looking north, turned back to him");
+	walkers::SpotBefore(255.0f, -1650.0f, 270.0f / 57.29578f, 110.0f, sx, sy, sface);
+	Check(std::fabs(sx - 145.0f) < 0.01f && std::fabs(sy + 1650.0f) < 0.01f && std::fabs(sface - 1.5708f) < 0.001f,
+	      "a player looking west (the scenario's 270): the person west of him, facing east");
+	walkers::SpotBefore(0.0f, 0.0f, 4.0f, 110.0f, sx, sy, sface);
+	Check(std::fabs(sface - (4.0f - 3.14159f)) < 0.001f, "a heading past half a turn: the face wraps back under a full turn");
 }
 
 void TestStruggle() {

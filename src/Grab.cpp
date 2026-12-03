@@ -754,6 +754,16 @@ void TestGrabPerson() {
 	float dx = 0.0f;
 	float dy = 0.0f;
 	float face = 0.0f;
+	if (LooksLikeObject(player)) {
+		// The person before the camera, the same spot every run.
+		float x = 0.0f;
+		float y = 0.0f;
+		float back = 0.0f;
+		SpotBefore(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
+		           FloatAt(player + kRefRotZOffset), kTestPersonBeforeUnits, x, y, back);
+		engine::DirectSetPos(person, x, y, FloatAt(person + kRefPositionOffset + 8));
+		engine::DirectSetAngleZ(person, back);
+	}
 	if (!LooksLikeObject(player) ||
 	    !BeyondVictim(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
 	                  FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4),

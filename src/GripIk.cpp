@@ -57,6 +57,8 @@ struct StepCost {
 	LONGLONG total = 0;
 	LONGLONG worst = 0;
 	UInt32 frames = 0;
+	UInt32 laid = 0;     // grips laid on, a grip a frame
+	UInt32 refused = 0;  // grips not laid on in a frame they had weight
 };
 StepCost g_cost;
 
@@ -75,11 +77,18 @@ bool Refused(const GripEntry& e, SlotBones& b, const char* why) {
 	return false;
 }
 
+// A bone hangs under the one before it in the arm (the forearm under the
+// upper arm, the hand under the forearm), straight or through a skeleton's
+// own nodes.
+bool ForeUnder(UInt32 fore, UInt32 upper) { return DepthUnder(fore, upper, kArmMostBetween, &BoneParent) != 0; }
+
 struct ArmNodes {
 	UInt32 upper = 0;
 	UInt32 fore = 0;
 	UInt32 hand = 0;
-	bool found() const { return upper != 0 && fore != 0 && hand != 0 && BoneParent(fore) == upper; }
+	bool found() const {
+		return upper != 0 && fore != 0 && hand != 0 && ForeUnder(fore, upper) && ForeUnder(hand, fore);
+	}
 };
 
 ArmNodes ArmOf(UInt32 root, bool left) {
@@ -106,7 +115,11 @@ bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UIn
 	}
 	const ArmNodes held = ArmOf(victimRoot, b.victimLeft);
 	if (!held.found()) {
-		return Refused(e, b, "the victim's arm bones not found");
+		return Refused(e, b,
+		               held.upper == 0  ? "the victim's upper arm bone not found"
+		               : held.fore == 0 ? "the victim's forearm bone not found"
+		               : held.hand == 0 ? "the victim's hand bone not found"
+		                                : "the victim's forearm does not hang under the upper arm");
 	}
 	if (b.side == WalkerHand::None) {
 		const ArmNodes left = ArmOf(walkerRoot, true);
@@ -119,8 +132,11 @@ bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UIn
 		}
 	}
 	const ArmNodes mine = ArmOf(walkerRoot, b.side == WalkerHand::Left);
-	if (!mine.found() || BoneParent(mine.upper) == 0 || BoneParent(held.upper) == 0) {
-		return Refused(e, b, "the holding arm's bones not found");
+	if (!mine.found()) {
+		return Refused(e, b, "the holding arm's bones not found, or its forearm does not hang under the upper arm");
+	}
+	if (BoneParent(mine.upper) == 0 || BoneParent(held.upper) == 0) {
+		return Refused(e, b, "an upper arm without a parent");
 	}
 	b.resolved = true;
 	b.walkerRoot = walkerRoot;
@@ -137,22 +153,52 @@ bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UIn
 // The body's right, world: its root's first column.
 Vec3 RightOf(UInt32 root) { return Column(BoneWorld(root).rot, 0); }
 
-// One arm solved and written, parent first, the hand keeping its own pose
-// under the forearm; the engine's update carries it to what hangs on it.
+// A bone's frame in the frame of the bone before it in the arm, and its own
+// parent's turn there (the identity when that bone is the parent). False
+// when it does not hang under it.
+struct Under {
+	BoneFrame node;
+	Mat3 parentRot;
+};
+
+bool FrameIn(UInt32 node, UInt32 ancestor, Under& out) {
+	const UInt32 depth = DepthUnder(node, ancestor, kArmMostBetween, &BoneParent);
+	if (depth == 0) {
+		return false;
+	}
+	BoneFrame locals[kArmMostBetween];
+	UInt32 at = node;
+	for (UInt32 i = depth; i-- > 0;) {
+		locals[i] = BoneLocal(at);
+		at = BoneParent(at);
+	}
+	out.node = FrameUnder(locals, depth);
+	out.parentRot = FrameUnder(locals, depth - 1).rot;
+	return true;
+}
+
+// One arm solved and written by its two turns, the hand keeping its own
+// pose under the forearm; the engine's update carries it to what hangs on
+// it. The bones' lengths come from the locals (GripIkLogic.h, "An arm is
+// written by its two turns alone"). `length`: the arm's, shoulder to wrist.
 bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
             LimbSolve& solved, const char*& why) {
+	Under foreIn;
+	Under handIn;
+	if (!FrameIn(fore, upper, foreIn) || !FrameIn(hand, fore, handIn)) {
+		why = "the arm's bones do not hang under one another";
+		return false;
+	}
 	const BoneFrame upperWorld = BoneWorld(upper);
-	const BoneFrame foreWorld = BoneWorld(fore);
-	const BoneFrame handWorld = BoneWorld(hand);
 	GripInput in;
 	in.shoulder = upperWorld.pos;
-	in.upperLength = Length(Sub(foreWorld.pos, upperWorld.pos));
-	in.foreLength = Length(Sub(handWorld.pos, foreWorld.pos));
+	in.upperLength = BoneLength(foreIn.node.pos, upperWorld.scale);
+	in.foreLength = BoneLength(handIn.node.pos, upperWorld.scale * foreIn.node.scale);
 	in.bodyRight = right;
 	in.side = side;
 	in.grip = point;
-	in.animElbow = foreWorld.pos;
-	in.animWrist = handWorld.pos;
+	in.animElbow = BoneWorld(fore).pos;
+	in.animWrist = BoneWorld(hand).pos;
 	in.weight = weight;
 	const GripPlan plan = PlanGrip(in);
 	if (!plan.use) {
@@ -164,13 +210,24 @@ bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float sid
 		why = "no solve";
 		return false;
 	}
-	const GripLocal upperLocal = LocalUnderParent(BoneWorld(BoneParent(upper)), solved.upperRot, in.shoulder);
-	SetBoneLocal(upper, upperLocal.rot, upperLocal.pos);
-	const GripLocal foreLocal =
-	    LocalUnderParent(BoneFrame{solved.upperRot, in.shoulder, upperWorld.scale}, solved.lowerRot, solved.joint);
-	SetBoneLocal(fore, foreLocal.rot, foreLocal.pos);
+	const ArmTurns turns =
+	    TurnsFor(BoneWorld(BoneParent(upper)).rot, solved.upperRot, foreIn.parentRot, solved.lowerRot);
+	SetBoneLocalTurn(upper, turns.upperLocal);
+	SetBoneLocalTurn(fore, turns.foreLocal);
 	UpdateNode(upper);
 	return true;
+}
+
+// An arm's length from its locals, shoulder to wrist; 0 when its bones do
+// not hang under one another.
+float ArmLength(UInt32 upper, UInt32 fore, UInt32 hand) {
+	Under foreIn;
+	Under handIn;
+	if (!FrameIn(fore, upper, foreIn) || !FrameIn(hand, fore, handIn)) {
+		return 0.0f;
+	}
+	const float scale = BoneWorld(upper).scale;
+	return BoneLength(foreIn.node.pos, scale) + BoneLength(handIn.node.pos, scale * foreIn.node.scale);
 }
 
 // One grip: the held arm raised to meet the hand (a held arm), then the
@@ -185,7 +242,8 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 		return Refused(e, b, "the walker or its victim has no 3D");
 	}
 	b.resolved = b.resolved && b.walkerRoot == walkerRoot && b.victimRoot == victimRoot &&
-	             BoneParent(b.fore) == b.upper && BoneParent(b.victimFore) == b.victimUpper;
+	             ForeUnder(b.fore, b.upper) && ForeUnder(b.hand, b.fore) && ForeUnder(b.victimFore, b.victimUpper) &&
+	             ForeUnder(b.victimHand, b.victimFore);
 	if (!b.resolved && !Resolve(e, b, walker, victim, walkerRoot, victimRoot)) {
 		return false;
 	}
@@ -196,7 +254,7 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 	const Vec3 walkerShoulder = BoneWorld(b.upper).pos;
 	float wristOut = -1.0f;
 	if (e.hold.kind == GripKind::HeldArm) {
-		const float armLength = Length(Sub(elbow, victimShoulder)) + Length(Sub(wrist, elbow));
+		const float armLength = ArmLength(b.victimUpper, b.victimFore, b.victimHand);
 		Vec3 meet{};
 		LimbSolve held;
 		if (HeldWristPoint(victimShoulder, armLength, walkerShoulder, meet) &&
@@ -217,6 +275,12 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 	LimbSolve mine;
 	if (!LayArm(b.upper, b.fore, b.hand, RightOf(walkerRoot), b.side == WalkerHand::Left ? -1.0f : 1.0f, point, e.weight,
 	            mine, why)) {
+		if (b.lastWhy != why && g_lines > 0 && g_log != nullptr) {
+			g_log("Grip: walker %08X's shoulder at %.1f %.1f %.1f, the point at %.1f %.1f %.1f - %.1f units; the "
+			      "victim's shoulder at %.1f %.1f %.1f",
+			      e.hold.holder, walkerShoulder.x, walkerShoulder.y, walkerShoulder.z, point.x, point.y, point.z,
+			      Length(Sub(point, walkerShoulder)), victimShoulder.x, victimShoulder.y, victimShoulder.z);
+		}
 		return Refused(e, b, why);
 	}
 	b.lastWhy = "";
@@ -230,6 +294,16 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 		      e.hold.kind == GripKind::HeldArm ? "forearm" : "upper arm", GripKindName(e.hold.kind),
 		      Length(Sub(walkerShoulder, victimShoulder)), wristOut, at.x, at.y, at.z, point.x, point.y, point.z,
 		      mine.reached ? "reached" : "not reached", mine.shortUnits);
+		// What the solve takes for granted: each elbow on its upper arm's x.
+		Under mineIn;
+		Under heldIn;
+		if (FrameIn(b.fore, b.upper, mineIn) && FrameIn(b.victimFore, b.victimUpper, heldIn)) {
+			g_log("Grip: the walker's elbow at %.1f %.1f %.1f in its upper arm's frame, the victim's at %.1f %.1f %.1f "
+			      "(arm lengths %.1f and %.1f)",
+			      mineIn.node.pos.x, mineIn.node.pos.y, mineIn.node.pos.z, heldIn.node.pos.x, heldIn.node.pos.y,
+			      heldIn.node.pos.z, ArmLength(b.upper, b.fore, b.hand),
+			      ArmLength(b.victimUpper, b.victimFore, b.victimHand));
+		}
 	}
 	return true;
 }
@@ -243,8 +317,10 @@ void LogCost() {
 	LARGE_INTEGER frequency;
 	QueryPerformanceFrequency(&frequency);
 	const double toMicro = 1.0e6 / static_cast<double>(frequency.QuadPart);
-	g_log("Grip: the hands were laid on over %u frames - %.1f us a frame, the worst %.1f us", g_cost.frames,
-	      static_cast<double>(g_cost.total) * toMicro / g_cost.frames, static_cast<double>(g_cost.worst) * toMicro);
+	g_log("Grip: the step ran %u frames - %.1f us a frame, the worst %.1f us; %u grips laid on, %u not (a grip a "
+	      "frame)",
+	      g_cost.frames, static_cast<double>(g_cost.total) * toMicro / g_cost.frames,
+	      static_cast<double>(g_cost.worst) * toMicro, g_cost.laid, g_cost.refused);
 	g_cost = StepCost{};
 }
 
@@ -269,7 +345,7 @@ void __cdecl GripStep() {
 			g_bones[i].owner = e.serial;
 		}
 		if (e.weight > 0.0f) {
-			LayOn(e, g_bones[i]);
+			++(LayOn(e, g_bones[i]) ? g_cost.laid : g_cost.refused);
 		}
 	}
 	LARGE_INTEGER end;
@@ -353,9 +429,7 @@ void SetGripHolds(const GripHold* holds, UInt32 count, float dt) {
 	for (UInt32 i = 0; i < g_holdCount; ++i) {
 		g_holds[i] = holds[i];
 	}
-	if (dt > 0.0f && dt < 1.0f) {
-		g_dt += dt;
-	}
+	g_dt = GripTimeWaiting(g_dt, dt, g_holdCount, g_table.used);
 }
 
 GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {

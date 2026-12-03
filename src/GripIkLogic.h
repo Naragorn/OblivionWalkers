@@ -396,18 +396,69 @@ inline WalkerHand WalkerHandFor(bool leftFound, const Vec3& leftWrist, bool righ
 	return Dot(l, l) <= Dot(r, r) ? WalkerHand::Left : WalkerHand::Right;
 }
 
-// The local transform that puts a bone at `rot`, `pos` (world) under a
-// parent whose world transform is given. A parent scale of zero or less
-// counts as 1: dividing by it would put the bone at infinity.
-struct GripLocal {
-	Mat3 rot;
-	Vec3 pos;
+// An arm is written by its two turns alone, never by a place. The first
+// build put the forearm's local place where the solve had the elbow and read
+// the bones' lengths from the world places of the frame before; with nodes of
+// the skeleton's own between the two bones the place written did not land
+// where it was meant, the next frame read a longer arm, and within a quarter
+// second a bandit's arm was a 105-unit streak (run 2026-12-03 11:15: "the
+// held wrist 105.5 out"). A length now comes from the locals, which nobody
+// here writes.
+
+// A node's frame in an ancestor's: the locals from the ancestor's child down
+// to the node, composed. None: the ancestor's own frame.
+inline BoneFrame FrameUnder(const BoneFrame* locals, UInt32 count) {
+	BoneFrame frame{IdentityMat(), Vec3{0.0f, 0.0f, 0.0f}, 1.0f};
+	for (UInt32 i = 0; i < count; ++i) {
+		frame = ChildWorld(frame, locals[i]);
+	}
+	return frame;
+}
+
+// A bone's length in the world: its child's place in its own frame times its
+// world scale (0 or less counts as 1).
+inline float BoneLength(const Vec3& childInBone, float worldScale) {
+	return grip::Length(childInBone) * (worldScale > 0.0f ? worldScale : 1.0f);
+}
+
+// The two local turns that put the upper arm at `upperRot` and the forearm at
+// `lowerRot` (both world): the upper arm under its parent's world turn, the
+// forearm under its own parent's - the upper arm's new turn carried through
+// `between`, the forearm's parent's turn in the upper arm's frame (the
+// identity when the upper arm is the parent).
+struct ArmTurns {
+	Mat3 upperLocal;
+	Mat3 foreLocal;
 };
 
-inline GripLocal LocalUnderParent(const BoneFrame& parent, const Mat3& rot, const Vec3& pos) {
-	const Mat3 inverse = grip::Transposed(parent.rot);
-	const float divisor = parent.scale > 0.0f ? parent.scale : 1.0f;
-	return GripLocal{Mul(inverse, rot), grip::Scale(Mul(inverse, grip::Sub(pos, parent.pos)), 1.0f / divisor)};
+inline ArmTurns TurnsFor(const Mat3& parentWorldRot, const Mat3& upperRot, const Mat3& between, const Mat3& lowerRot) {
+	return ArmTurns{Mul(grip::Transposed(parentWorldRot), upperRot),
+	                Mul(grip::Transposed(Mul(upperRot, between)), lowerRot)};
+}
+
+// How deep `node` hangs under `ancestor`: 1 its child, 2 its grandchild, at
+// most `most`; 0 when it does not. A skeleton may hang a forearm under nodes
+// of its own ("ReScale R UpperArm" between the upper arm and the forearm in
+// the player's game's human skeleton; the grip refused every person for it,
+// run 2026-12-03 11:06) - the arm is one all the same.
+inline constexpr UInt32 kArmMostBetween = 3;
+
+template <typename ParentOf>
+inline UInt32 DepthUnder(UInt32 node, UInt32 ancestor, UInt32 most, ParentOf parentOf) {
+	if (node == 0 || ancestor == 0) {
+		return 0;
+	}
+	UInt32 at = node;
+	for (UInt32 depth = 1; depth <= most; ++depth) {
+		at = parentOf(at);
+		if (at == 0) {
+			return 0;
+		}
+		if (at == ancestor) {
+			return depth;
+		}
+	}
+	return 0;
 }
 
 // ------------------------------------------------------------ The table
@@ -571,6 +622,17 @@ inline constexpr UInt8 kUpdateNodeBytes[kUpdateNodeRead] = {0xD9, 0x44, 0x24, 0x
 // Where an instruction ends, from the fifth byte on: a detour's jump takes
 // five bytes and fills up to one of these with nops.
 inline constexpr UInt32 kUpdateNodeEnds[] = {5, 7, 11, 13};
+
+// The time the next step eases by: the ticks' time since the last step. With
+// nothing held and no grip easing out no step runs, and no time waits for
+// one - else the first grip after a quiet minute came in at full weight in
+// its first frame (run 2026-12-03 11:01, "weight 1.00" in the first line).
+inline float GripTimeWaiting(float waiting, float dt, UInt32 holds, UInt32 used) {
+	if (holds == 0 && used == 0) {
+		return 0.0f;
+	}
+	return dt > 0.0f && dt < 1.0f ? waiting + dt : waiting;
+}
 
 // What stands at the node update's entry. Another plugin's detour is a jump
 // over the first instructions, filled with nops up to an instruction's end,

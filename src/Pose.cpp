@@ -652,9 +652,10 @@ UInt32 BoneParent(UInt32 node) {
 	return LooksLikeObject(parent) ? parent : 0;
 }
 
-void SetBoneLocal(UInt32 node, const Mat3& rot, const Vec3& pos) {
+BoneFrame BoneLocal(UInt32 node) { return LocalOf(node); }
+
+void SetBoneLocalTurn(UInt32 node, const Mat3& rot) {
 	std::memcpy(reinterpret_cast<void*>(node + kNodeLocalRotationOffset), rot.m, sizeof(rot.m));
-	std::memcpy(reinterpret_cast<void*>(node + kNodeLocalPositionOffset), &pos, sizeof(pos));
 }
 
 }  // namespace walkers

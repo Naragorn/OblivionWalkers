@@ -152,6 +152,24 @@ inline float TestHolderAngle(UInt32 k) {
 	return k < kGrabMostHolders ? kAngles[k] : 0.0f;
 }
 
+// The people's test person's spot: `units` before the player (px, py) along
+// his heading (radians; 0 looks along +y, a quarter turn along +x), turned
+// back to him - the same picture every run. Before 2026-12-03 he stood where
+// the console had placed him and had run 200 to 260 units off by the time
+// the test took him (runs 10:43 and 11:01), once behind the walker.
+inline constexpr float kTestPersonBeforeUnits = 110.0f;
+
+inline void SpotBefore(float px, float py, float headingRadians, float units, float& x, float& y,
+                       float& faceRadians) {
+	constexpr float kPi = 3.14159265f;
+	x = px + std::sin(headingRadians) * units;
+	y = py + std::cos(headingRadians) * units;
+	faceRadians = std::fmod(headingRadians + kPi, 2.0f * kPi);
+	if (faceRadians < 0.0f) {
+		faceRadians += 2.0f * kPi;
+	}
+}
+
 // The people's test walker's offset from the person (vx, vy): `units`
 // beyond him on the line from the player (px, py), turned to face him - so
 // the camera sees the walker's face over the person's shoulder (Nadi,

@@ -312,29 +312,52 @@ void TestHand() {
 	      "a right wrist that is not a number: the left");
 }
 
-void TestLocal() {
-	std::printf("A bone's local transform under its parent\n");
-	walkers::BoneFrame parent;
-	// The parent turned a quarter about z (its x along the world's y), at 10 20 30, scale 2.
-	parent.rot = FromColumns(Vec3{0.0f, 1.0f, 0.0f}, Vec3{-1.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f});
-	parent.pos = Vec3{10.0f, 20.0f, 30.0f};
-	parent.scale = 2.0f;
-	const Mat3 wantedRot = FromColumns(Vec3{0.0f, 0.0f, 1.0f}, Vec3{1.0f, 0.0f, 0.0f}, Vec3{0.0f, 1.0f, 0.0f});
-	const Vec3 wantedPos{14.0f, 26.0f, 28.0f};
-	const walkers::GripLocal local = walkers::LocalUnderParent(parent, wantedRot, wantedPos);
-	const walkers::BoneFrame back = walkers::ChildWorld(parent, walkers::BoneFrame{local.rot, local.pos, 1.0f});
-	Check(Near(back.pos, wantedPos), "the local position put back under the parent lands on the wanted place");
+bool SameTurn(const Mat3& a, const Mat3& b) {
 	bool same = true;
 	for (int r = 0; r < 3; ++r) {
 		for (int c = 0; c < 3; ++c) {
-			same = same && Near(back.rot.m[r][c], wantedRot.m[r][c], 1e-4f);
+			same = same && Near(a.m[r][c], b.m[r][c], 1e-4f);
 		}
 	}
-	Check(same, "and the local rotation on the wanted turn");
-	Check(Near(local.pos, Vec3{3.0f, -2.0f, -1.0f}), "the offset turned back and halved by the parent's scale 2");
-	parent.scale = 0.0f;
-	Check(Near(walkers::LocalUnderParent(parent, wantedRot, wantedPos).pos, Vec3{6.0f, -4.0f, -2.0f}),
-	      "a parent of scale 0 counts as 1");
+	return same;
+}
+
+void TestArmTurns() {
+	std::printf("An arm written by its turns alone\n");
+	using walkers::BoneFrame;
+	using walkers::ChildWorld;
+	using walkers::IdentityMat;
+	const Mat3 quarterZ = FromColumns(Vec3{0.0f, 1.0f, 0.0f}, Vec3{-1.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f});
+	const Mat3 quarterX = FromColumns(Vec3{1.0f, 0.0f, 0.0f}, Vec3{0.0f, 0.0f, 1.0f}, Vec3{0.0f, -1.0f, 0.0f});
+	const Mat3 quarterY = FromColumns(Vec3{0.0f, 0.0f, -1.0f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{1.0f, 0.0f, 0.0f});
+
+	// The chain under a bone: nothing between is the bone's own frame.
+	const BoneFrame none = walkers::FrameUnder(nullptr, 0);
+	Check(SameTurn(none.rot, IdentityMat()) && Near(none.pos, Vec3{0.0f, 0.0f, 0.0f}) && Near(none.scale, 1.0f),
+	      "no locals: the bone's own frame");
+	// A node of the skeleton's own, scale 2 and turned a quarter about z, then the forearm 10 along its x.
+	const BoneFrame locals[2] = {BoneFrame{quarterZ, Vec3{1.0f, 0.0f, 0.0f}, 2.0f},
+	                             BoneFrame{quarterX, Vec3{10.0f, 0.0f, 0.0f}, 1.0f}};
+	const BoneFrame under = walkers::FrameUnder(locals, 2);
+	Check(Near(under.pos, Vec3{1.0f, 20.0f, 0.0f}) && Near(under.scale, 2.0f) && SameTurn(under.rot, walkers::Mul(quarterZ, quarterX)),
+	      "two locals: the offset turned and scaled by the first, the turns composed");
+
+	// The turns: the upper arm under its parent, the forearm under the node between.
+	const Mat3 parentWorld = quarterY;
+	const Mat3 upperWanted = quarterZ;
+	const Mat3 lowerWanted = walkers::Mul(quarterZ, quarterY);
+	walkers::ArmTurns turns = walkers::TurnsFor(parentWorld, upperWanted, IdentityMat(), lowerWanted);
+	Check(SameTurn(walkers::Mul(parentWorld, turns.upperLocal), upperWanted), "the upper arm's local turn under its parent gives the wanted turn");
+	Check(SameTurn(walkers::Mul(upperWanted, turns.foreLocal), lowerWanted), "the forearm straight under the upper arm: its local turn gives the wanted turn");
+	turns = walkers::TurnsFor(parentWorld, upperWanted, quarterX, lowerWanted);
+	Check(SameTurn(walkers::Mul(walkers::Mul(upperWanted, quarterX), turns.foreLocal), lowerWanted),
+	      "a turned node between: the forearm's local turn under it still gives the wanted turn");
+	Check(!SameTurn(turns.foreLocal, walkers::TurnsFor(parentWorld, upperWanted, IdentityMat(), lowerWanted).foreLocal),
+	      "and it is another turn than without the node");
+
+	// A bone's length from its child's place in its frame and its world scale.
+	Check(Near(walkers::BoneLength(Vec3{3.0f, 4.0f, 0.0f}, 2.0f), 10.0f), "a bone's length: the child's offset times the world scale");
+	Check(Near(walkers::BoneLength(Vec3{3.0f, 4.0f, 0.0f}, 0.0f), 5.0f), "a world scale of 0 counts as 1");
 }
 
 GripHold Hold(UInt32 holder, UInt32 victim, Arm arm, GripKind kind = GripKind::HeldArm) {
@@ -406,6 +429,43 @@ void TestTable() {
 	          !walkers::SameHold(Hold(1, 2, Arm::Left), Hold(1, 2, Arm::Right)) &&
 	          !walkers::SameHold(Hold(1, 2, Arm::Body, GripKind::OnBody), Hold(1, 2, Arm::Body, GripKind::HeldArm)),
 	      "the same hold: holder, victim, arm and kind");
+}
+
+void TestDepthUnder() {
+	std::printf("A bone under another through a skeleton's own nodes\n");
+	// 1 the upper arm, 2 a node of the skeleton's own ("ReScale R UpperArm"), 3
+	// the forearm under it, 4 the forearm of a plain skeleton, 9 elsewhere.
+	const auto parentOf = [](UInt32 node) -> UInt32 {
+		switch (node) {
+			case 3: return 2;
+			case 2: return 1;
+			case 4: return 1;
+			case 9: return 8;
+			case 8: return 7;
+			case 7: return 6;
+			case 6: return 5;
+			case 5: return 1;
+			default: return 0;
+		}
+	};
+	Check(walkers::DepthUnder(4, 1, 3, parentOf) == 1, "the forearm the upper arm's child: depth 1");
+	Check(walkers::DepthUnder(3, 1, 3, parentOf) == 2, "a node of the skeleton's own between: depth 2 (run 2026-12-03 11:06)");
+	Check(walkers::DepthUnder(9, 1, 3, parentOf) == 0, "deeper than the most looked at: not under it");
+	Check(walkers::DepthUnder(9, 1, 5, parentOf) == 5, "the same bone with five levels allowed: depth 5");
+	Check(walkers::DepthUnder(3, 4, 3, parentOf) == 0, "another branch: not under it");
+	Check(walkers::DepthUnder(1, 1, 3, parentOf) == 0 && walkers::DepthUnder(0, 1, 3, parentOf) == 0 &&
+	          walkers::DepthUnder(3, 0, 3, parentOf) == 0,
+	      "the bone itself, no bone, no ancestor: not under it");
+}
+
+void TestPendingTime() {
+	std::printf("The time waiting for the next step\n");
+	Check(Near(walkers::GripTimeWaiting(0.01f, 0.016f, 1, 0), 0.026f), "a hold: the tick's time is added to what waits");
+	Check(Near(walkers::GripTimeWaiting(0.01f, 0.016f, 0, 1), 0.026f), "no hold but a grip easing out: added too");
+	Check(walkers::GripTimeWaiting(5.0f, 0.016f, 0, 0) == 0.0f,
+	      "nothing held and nothing easing out: no time waits (run 2026-12-03 11:01: the first grip came in at weight 1)");
+	Check(Near(walkers::GripTimeWaiting(0.01f, 1.5f, 1, 0), 0.01f), "a tick of a second or more (a load): not added");
+	Check(Near(walkers::GripTimeWaiting(0.01f, -0.1f, 1, 0), 0.01f), "a negative tick: not added");
 }
 
 void TestHook() {
@@ -481,8 +541,10 @@ int main() {
 	TestPlan();
 	TestWeight();
 	TestHand();
-	TestLocal();
 	TestTable();
+	TestArmTurns();
+	TestDepthUnder();
+	TestPendingTime();
 	TestHook();
 	std::printf("%s (%d failed)\n", g_failures == 0 ? "PASS" : "FAIL", g_failures);
 	return g_failures == 0 ? 0 : 1;
