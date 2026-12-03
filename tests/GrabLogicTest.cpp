@@ -349,6 +349,10 @@ void TestTestGrab() {
 	          walkers::TestHolderAngle(2) == -50.0f && walkers::TestHolderAngle(3) == 180.0f &&
 	          walkers::TestHolderAngle(9) == 0.0f,
 	      "the test's walkers stand before the player, right, left, behind");
+	Check(walkers::TestHolderAngle(0, false) == 0.0f && walkers::TestHolderAngle(1, false) == 50.0f &&
+	          walkers::TestHolderAngle(2, false) == -50.0f && walkers::TestHolderAngle(3, false) == 28.0f &&
+	          walkers::TestHolderAngle(9, false) == 0.0f,
+	      "in first person the fourth stands before the player too: only what he sees grabs him (4.27)");
 	float ox = 0.0f;
 	float oy = 0.0f;
 	float face = 0.0f;

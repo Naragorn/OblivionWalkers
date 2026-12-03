@@ -312,6 +312,30 @@ const Forearm* FreshForearm(Arm arm) {
 	return f.ms != 0 && GetTickCount() - f.ms <= kForearmFreshMs ? &f : nullptr;
 }
 
+// 4.27: the player's point of view (PlayerCharacter +0x588, a byte: 1 in
+// third person; OBVR's addr::kPlayerIsThirdPersonOffset reads the same), and
+// whether a walker `dx`, `dy` from him may grab him - from every side in
+// third person, only from where he looks in first person (and so in OBVR's
+// VR). The view is taken as the player's heading: in VR OBVR brings the
+// body round to the gaze (its PlayerYawForGaze), how far the head may be
+// off it was not read.
+constexpr UInt32 kPlayerThirdPersonOffset = 0x588;
+bool PlayerInThirdPerson(UInt32 player) { return (Read(player + kPlayerThirdPersonOffset) & 0xFF) != 0; }
+
+UInt32 g_viewLines = 20;
+bool PlayerSeesGrab(UInt32 player, UInt32 walkerId, float dx, float dy) {
+	const bool third = PlayerInThirdPerson(player);
+	const float off = OffForwardDegrees(FloatAt(player + kRefRotZOffset), dx, dy);
+	const bool seen = SeenByPlayer(third, off);
+	if (!seen && g_viewLines > 0) {
+		--g_viewLines;
+		g_services.log("Grab: walker %08X's hit on the player - no grab (first person, the walker %.0f degrees off "
+		               "the view, seen within %.0f)",
+		               walkerId, off, kFirstPersonViewDegrees);
+	}
+	return seen;
+}
+
 // 4.27: whether a walker `dx`, `dy` from its victim goes for the torso
 // before an arm (TorsoGripLogic.h: from behind always, from the front by
 // TorsoPercent, `roll` 0..99).
@@ -599,6 +623,10 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 		if (WalkersFooledNow() || VictimHeldBy(g_people, refId) != 0) {
 			return;
 		}
+		// 4.27: in first person only a walker the player sees grabs him.
+		if (!Holds(g_state, refId) && !PlayerSeesGrab(player, refId, dx, dy)) {
+			return;
+		}
 		const UInt32 roll = g_services.roll() % 100;
 		GrabRefusal r = TryGrab(g_state, *g_settings, refId, side, roll, &arm, false,
 		                        GoesForTorso(player, refId, dx, dy, g_services.roll() % 100));
@@ -719,7 +747,8 @@ void TestGrab(UInt32 player) {
 }
 
 void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
-	const float heading = FloatAt(player + kRefRotZOffset) + TestHolderAngle(k) / 57.29578f;
+	const float angle = TestHolderAngle(k, PlayerInThirdPerson(player));
+	const float heading = FloatAt(player + kRefRotZOffset) + angle / 57.29578f;
 	const UInt32 refId = FormIdOf(walker);
 	Arm arm = Arm::None;
 	const Arm side = k == 0 ? Arm::Right : SideOf(FloatAt(player + kRefRotZOffset), std::sin(heading), std::cos(heading));
@@ -752,7 +781,7 @@ void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
 	UpdateNeeded(player);
 	g_services.log("Grab: test - walker %08X moved to the player at %.0f degrees, %.0f units (%d) and turned to face "
 	               "it (%d): %s the %s (the hold played: %d); %u hold the player, %u presses or %u strokes to break free",
-	               refId, TestHolderAngle(k), stand, moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm),
+	               refId, angle, stand, moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm),
 	               played ? 1 : 0, g_state.count, g_needed, g_shakeNeeded);
 	if (r == GrabRefusal::None) {
 		PlayShock(player);

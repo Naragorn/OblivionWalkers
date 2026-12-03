@@ -64,6 +64,20 @@ void TestStand() {
 	Check(walkers::kStandFrontDegrees == 45.0f && walkers::kStandBehindDegrees == 60.0f,
 	      "before it within 45 degrees of its forward, behind it within 60 of its back");
 
+	std::printf("Whether the player sees it\n");
+	Check(Near(walkers::OffForwardDegrees(0.0f, 0.0f, 60.0f), 0.0f) && Near(walkers::OffForwardDegrees(0.0f, 60.0f, 0.0f), 90.0f) &&
+	          Near(walkers::OffForwardDegrees(0.0f, -60.0f, 0.0f), 90.0f) && Near(walkers::OffForwardDegrees(0.0f, 0.0f, -60.0f), 180.0f),
+	      "the angle off the forward: 0 ahead, 90 to either side, 180 behind");
+	Check(walkers::OffForwardDegrees(0.0f, 0.0f, 0.0f) < 0.0f && walkers::OffForwardDegrees(kNan, 0.0f, 10.0f) < 0.0f,
+	      "on one spot or not a number: not known");
+	Check(walkers::SeenByPlayer(true, 180.0f) && walkers::SeenByPlayer(true, 90.0f) && walkers::SeenByPlayer(true, -1.0f),
+	      "third person: from every side (the player sees his own back)");
+	Check(walkers::SeenByPlayer(false, 0.0f) && walkers::SeenByPlayer(false, 60.0f), "first person: within 60 degrees of the view");
+	Check(!walkers::SeenByPlayer(false, 60.5f) && !walkers::SeenByPlayer(false, 180.0f),
+	      "first person: beside or behind, out of the view - no grab");
+	Check(!walkers::SeenByPlayer(false, -1.0f), "first person, the angle not known: not seen");
+	Check(walkers::kFirstPersonViewDegrees == 60.0f, "the view in first person: 60 degrees to either side");
+
 	std::printf("Whether it goes for the torso\n");
 	Check(walkers::TorsoFirst(Stand::Behind, 50, 99), "behind: the torso, whatever the roll");
 	Check(walkers::TorsoFirst(Stand::Front, 50, 49) && !walkers::TorsoFirst(Stand::Front, 50, 50),

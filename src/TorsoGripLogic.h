@@ -32,23 +32,46 @@ enum class Stand : UInt8 { Side = 0, Front = 1, Behind = 2 };
 inline constexpr float kStandFrontDegrees = 45.0f;
 inline constexpr float kStandBehindDegrees = 60.0f;
 
-// `headingRadians` the victim's heading (Oblivion's z angle: 0 looks along
-// +y, its right is +x), dx and dy the walker's place minus the victim's.
-// On one spot, or a value that is not a number: beside it - an arm, as
-// before 4.27.
-inline Stand StandOf(float headingRadians, float dx, float dy) {
+// How far off the victim's forward a walker stands, degrees, 0 straight
+// ahead to 180 straight behind: `headingRadians` the victim's heading
+// (Oblivion's z angle: 0 looks along +y, its right is +x), dx and dy the
+// walker's place minus the victim's. -1: on one spot, or a value that is
+// not a number.
+inline float OffForwardDegrees(float headingRadians, float dx, float dy) {
 	if (!grip::Finite(headingRadians) || !grip::Finite(dx) || !grip::Finite(dy) || !(dx * dx + dy * dy >= 1.0f)) {
-		return Stand::Side;
+		return -1.0f;
 	}
 	const float s = std::sin(headingRadians);
 	const float c = std::cos(headingRadians);
-	const float along = dx * s + dy * c;
-	const float across = dx * c - dy * s;
-	const float degrees = std::atan2(std::fabs(across), along) * 57.29578f;
+	return std::atan2(std::fabs(dx * c - dy * s), dx * s + dy * c) * 57.29578f;
+}
+
+// Where it stands by that angle. Not known: beside it - an arm, as before
+// 4.27.
+inline Stand StandOf(float headingRadians, float dx, float dy) {
+	const float degrees = OffForwardDegrees(headingRadians, dx, dy);
+	if (degrees < 0.0f) {
+		return Stand::Side;
+	}
 	if (degrees <= kStandFrontDegrees) {
 		return Stand::Front;
 	}
 	return degrees >= 180.0f - kStandBehindDegrees ? Stand::Behind : Stand::Side;
+}
+
+// Whether the player sees a walker `offForwardDegrees` off where he looks
+// (Nadi, 2026-12-03: "den player dürfen sie wenn er in 3rd person ist von
+// allen richtungen grabben. in 1st person (und damit auch obvr full vr mode)
+// nur im sichtfeld"): in third person from every side; in first person only
+// within kFirstPersonViewDegrees of the view - a hit from beside or behind
+// him stays a hit. The 60 are chosen, not measured: a headset shows about 50
+// to 55 degrees to either side, a flat game's 75-degree picture 37, and a
+// walker a little outside the picture still reaches into it. An angle that
+// is not known: not seen.
+inline constexpr float kFirstPersonViewDegrees = 60.0f;
+
+inline bool SeenByPlayer(bool thirdPerson, float offForwardDegrees) {
+	return thirdPerson || (offForwardDegrees >= 0.0f && offForwardDegrees <= kFirstPersonViewDegrees);
 }
 
 inline const char* StandName(Stand stand) {
