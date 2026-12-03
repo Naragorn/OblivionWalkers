@@ -32,22 +32,22 @@ if grep -q '^\[Grab\]' "$ini"; then
 else
 	printf "\n[Grab]\n$keys\n" >> "$ini"
 fi
-started="$(date +%s)"
+# The runner's report names the run's folder and the slot's game folder; the
+# slot's log is read from there (the newest log under the slots can be another
+# session's run).
 # shellcheck disable=SC2086
 (cd "$obvr" && python3 tools/hand-script-run.py "$root/harness/grab-$1.txt" --headless --no-steamvr --parallel \
 	--plugin "$root/build-linux/OblivionWalkers.dll" --plugin "$ini" ${WALKERS_RUNNER_ARGS-} \
-	--artifact-root "$root/artifacts/hand-script") || true
-# The slot's log: the newest OblivionWalkers.log written since the start.
-log=""
-for candidate in "$HOME"/.local/share/obvr-harness/slot-*/*/OblivionWalkers.log "$HOME"/.local/share/obvr-harness/slot-*/OblivionWalkers.log; do
-	[[ -f "$candidate" && "$(stat -c %Y "$candidate")" -ge "$started" ]] || continue
-	[[ -z "$log" || "$candidate" -nt "$log" ]] && log="$candidate"
-done
-if [[ -z "$log" ]]; then
-	echo "no OblivionWalkers.log written by this run under ~/.local/share/obvr-harness" >&2
+	--artifact-root "$root/artifacts/hand-script" 2>&1 | tee "$work/runner.txt") || true
+run="$(sed -n 's/^Run: //p' "$work/runner.txt" | tail -n 1)"
+game="$(sed -n 's/^- parallel: slot [0-9]* - its own game folder \([^ ]*\) .*/\1/p' "$work/runner.txt" | tail -n 1)"
+log="$game/OblivionWalkers.log"
+if [[ -z "$game" || ! -f "$log" ]]; then
+	echo "no slot named by the runner, or no OblivionWalkers.log in it ($log)" >&2
 	exit 1
 fi
-run="$(ls -dt "$root"/artifacts/hand-script/*/ 2>/dev/null | head -n 1)"
-[[ -n "$run" ]] && cp "$log" "$run/OblivionWalkers.log"
-echo "log: $log (kept in $run)"
+if [[ -n "$run" && -d "$run" ]]; then
+	cp "$log" "$run/OblivionWalkers.log"
+fi
+echo "log: $log (kept in ${run:-nowhere})"
 grep -E '^(Grab:|Grip:|Death:|Rise:)' "$log" | head -120 || true

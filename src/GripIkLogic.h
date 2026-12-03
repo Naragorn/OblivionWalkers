@@ -504,11 +504,16 @@ inline void StepGripTable(GripTable& t, const GripHold* holds, UInt32 count, flo
 // function OBVR detours at its entry, which this call still reaches.) The
 // call is turned to a thunk that saves every register and the flags, calls
 // the step, restores them and jumps on to whatever the call went to - the
-// engine's function, or another plugin's hook already there. Anything but a
-// call at that place: left alone, no grips.
+// engine's function, or another plugin's hook already there. A jump at the
+// place is such a hook too (Blockhead's: a jump to its own code, which calls
+// the render itself and jumps back to 0040D65D; read in the slot's game,
+// 2026-12-03): the thunk keeps registers, flags and the stack as they were,
+// so it stands before a jump as before a call. Anything else at that place:
+// left alone, no grips.
 inline constexpr UInt32 kWorldRenderCall = 0x0040D658;
 inline constexpr UInt32 kWorldRender = 0x0040C830;
 inline constexpr UInt8 kCallOpcode = 0xE8;
+inline constexpr UInt8 kJumpOpcode = 0xE9;
 
 inline UInt32 RelativeTo(UInt32 instruction, UInt32 target) { return target - (instruction + 5); }
 
@@ -518,11 +523,11 @@ struct CallRead {
 	const char* why = "";
 };
 
-// The five bytes at `site` read as a call.
+// The five bytes at `site` read as a call or a jump with a 32-bit offset.
 inline CallRead ReadCall(const UInt8* bytes, UInt32 site) {
 	CallRead r;
-	if (bytes == nullptr || bytes[0] != kCallOpcode) {
-		r.why = "no call there";
+	if (bytes == nullptr || (bytes[0] != kCallOpcode && bytes[0] != kJumpOpcode)) {
+		r.why = "no call or jump there";
 		return r;
 	}
 	UInt32 rel = 0;
@@ -533,7 +538,8 @@ inline CallRead ReadCall(const UInt8* bytes, UInt32 site) {
 		return r;
 	}
 	r.ok = true;
-	r.why = r.target == kWorldRender ? "the engine's own" : "another plugin's hook, kept behind ours";
+	r.why = bytes[0] == kCallOpcode && r.target == kWorldRender ? "the engine's own"
+	                                                            : "another plugin's hook, kept behind ours";
 	return r;
 }
 
@@ -557,6 +563,55 @@ inline void WriteGripThunk(UInt8* out, UInt32 thunkAt, UInt32 step, UInt32 targe
 // thiscall (float time, int flags) - OBVR's kUpdateNodeTransforms): its
 // first bytes, so a patched one is not called.
 inline constexpr UInt32 kUpdateNode = 0x00707370;
-inline constexpr UInt8 kUpdateNodeBytes[8] = {0xD9, 0x44, 0x24, 0x04, 0x56, 0x8B, 0xF1, 0x8B};
+// fld [esp+4]; push esi; mov esi,ecx; mov ecx,[esp+0xC]; mov eax,[esi];
+// mov edx,[eax+0x60] - read from Steam's Oblivion.exe.
+inline constexpr UInt32 kUpdateNodeRead = 16;
+inline constexpr UInt8 kUpdateNodeBytes[kUpdateNodeRead] = {0xD9, 0x44, 0x24, 0x04, 0x56, 0x8B, 0xF1, 0x8B,
+                                                            0x4C, 0x24, 0x0C, 0x8B, 0x06, 0x8B, 0x50, 0x60};
+// Where an instruction ends, from the fifth byte on: a detour's jump takes
+// five bytes and fills up to one of these with nops.
+inline constexpr UInt32 kUpdateNodeEnds[] = {5, 7, 11, 13};
+
+// What stands at the node update's entry. Another plugin's detour is a jump
+// over the first instructions, filled with nops up to an instruction's end,
+// the bytes behind it still the EXE's - OBNG's reads E9 FB D0 A0 78 90 90 and
+// then the EXE's 8B 4C 24 0C (the slot's game, 2026-12-03 10:43); such a
+// function is called as before (OBVR's TorchFire.cpp does the same).
+// Anything else is not this function: no hands laid on.
+enum class EntryRead { Engine, Detoured, Unknown };
+
+inline EntryRead ReadUpdateNode(const UInt8* bytes) {
+	if (bytes == nullptr) {
+		return EntryRead::Unknown;
+	}
+	if (std::memcmp(bytes, kUpdateNodeBytes, kUpdateNodeRead) == 0) {
+		return EntryRead::Engine;
+	}
+	if (bytes[0] != kJumpOpcode) {
+		return EntryRead::Unknown;
+	}
+	for (const UInt32 end : kUpdateNodeEnds) {
+		bool nops = true;
+		for (UInt32 i = 5; i < end; ++i) {
+			nops = nops && bytes[i] == 0x90;
+		}
+		if (nops && std::memcmp(bytes + end, kUpdateNodeBytes + end, kUpdateNodeRead - end) == 0) {
+			return EntryRead::Detoured;
+		}
+	}
+	return EntryRead::Unknown;
+}
+
+inline const char* EntryReadName(EntryRead read) {
+	switch (read) {
+		case EntryRead::Engine:
+			return "the engine's own";
+		case EntryRead::Detoured:
+			return "behind another plugin's detour";
+		case EntryRead::Unknown:
+			break;
+	}
+	return "unknown";
+}
 
 }  // namespace walkers

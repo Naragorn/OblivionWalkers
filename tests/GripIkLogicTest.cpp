@@ -418,9 +418,15 @@ void TestHook() {
 	r = walkers::ReadCall(other, walkers::kWorldRenderCall);
 	Check(r.ok && r.target == walkers::kWorldRenderCall + 5 + 0x10001000 && std::strcmp(r.why, "the engine's own") != 0,
 	      "a call elsewhere: another plugin's hook, kept as the target");
-	const UInt8 jump[5] = {0xE9, 0xD3, 0xF1, 0xFF, 0xFF};
+	// Blockhead's detour as the slot's game had it (run 2026-12-03 10:36): a
+	// jump to its own code, which calls the render and jumps back to 0040D65D.
+	const UInt8 jump[5] = {0xE9, 0xA3, 0x6B, 0x96, 0x79};
 	r = walkers::ReadCall(jump, walkers::kWorldRenderCall);
-	Check(!r.ok && std::strcmp(r.why, "no call there") == 0, "no call at the place: refused");
+	Check(r.ok && r.target == 0x79D74200 && std::strcmp(r.why, "another plugin's hook, kept behind ours") == 0,
+	      "a jump at the place (Blockhead's): another plugin's hook, kept as the target");
+	const UInt8 other2[5] = {0x90, 0x90, 0x90, 0x90, 0x90};
+	r = walkers::ReadCall(other2, walkers::kWorldRenderCall);
+	Check(!r.ok && std::strcmp(r.why, "no call or jump there") == 0, "neither a call nor a jump at the place: refused");
 	Check(!walkers::ReadCall(nullptr, walkers::kWorldRenderCall).ok, "no bytes: refused");
 	UInt8 low[5] = {0xE8, 0, 0, 0, 0};
 	const UInt32 rel = 0x00000100u - (walkers::kWorldRenderCall + 5);
@@ -441,7 +447,28 @@ void TestHook() {
 	Check(0x10000002u + 5 + callRel == 0x20000000u, "its call reaches the step");
 	Check(0x10000009u + 5 + jumpRel == 0x0040C830u, "its jump reaches what the call went to");
 	Check(walkers::kGripThunkBytes == 14, "14 bytes");
-	Check(walkers::kUpdateNodeBytes[0] == 0xD9 && sizeof(walkers::kUpdateNodeBytes) == 8, "the node update's first bytes kept");
+	Check(walkers::kUpdateNodeBytes[0] == 0xD9 && sizeof(walkers::kUpdateNodeBytes) == 16, "the node update's first bytes kept");
+	using walkers::EntryRead;
+	Check(walkers::ReadUpdateNode(walkers::kUpdateNodeBytes) == EntryRead::Engine, "the node update as the EXE has it");
+	// OBNG's detour as the slot's game had it (run 2026-12-03 10:43): a jump
+	// and two nops over fld, push esi and mov esi,ecx.
+	const UInt8 obng[16] = {0xE9, 0xFB, 0xD0, 0xA0, 0x78, 0x90, 0x90, 0x8B, 0x4C, 0x24, 0x0C, 0x8B, 0x06, 0x8B, 0x50, 0x60};
+	Check(walkers::ReadUpdateNode(obng) == EntryRead::Detoured, "OBNG's jump and two nops, the rest the EXE's: a detour");
+	const UInt8 five[16] = {0xE9, 0x10, 0x20, 0x30, 0x40, 0x8B, 0xF1, 0x8B, 0x4C, 0x24, 0x0C, 0x8B, 0x06, 0x8B, 0x50, 0x60};
+	Check(walkers::ReadUpdateNode(five) == EntryRead::Detoured, "a bare five-byte jump, the rest the EXE's: a detour");
+	const UInt8 eleven[16] = {0xE9, 1, 2, 3, 4, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x8B, 0x06, 0x8B, 0x50, 0x60};
+	Check(walkers::ReadUpdateNode(eleven) == EntryRead::Detoured, "a jump and six nops up to the fourth instruction's end: a detour");
+	const UInt8 midway[16] = {0xE9, 1, 2, 3, 4, 0x90, 0xF1, 0x8B, 0x4C, 0x24, 0x0C, 0x8B, 0x06, 0x8B, 0x50, 0x60};
+	Check(walkers::ReadUpdateNode(midway) == EntryRead::Unknown, "a nop that ends inside an instruction: not a detour of this function");
+	const UInt8 strange[16] = {0xE9, 1, 2, 3, 4, 0x90, 0x90, 0x8B, 0x4C, 0x24, 0x0C, 0x8B, 0x06, 0x8B, 0x50, 0x61};
+	Check(walkers::ReadUpdateNode(strange) == EntryRead::Unknown, "a jump before other bytes: not this function");
+	const UInt8 otherBuild[16] = {0x55, 0x8B, 0xEC, 0x04, 0x56, 0x8B, 0xF1, 0x8B, 0x4C, 0x24, 0x0C, 0x8B, 0x06, 0x8B, 0x50, 0x60};
+	Check(walkers::ReadUpdateNode(otherBuild) == EntryRead::Unknown, "other first bytes: not 1.2.416's");
+	Check(walkers::ReadUpdateNode(nullptr) == EntryRead::Unknown, "no bytes: unknown");
+	Check(std::strcmp(walkers::EntryReadName(EntryRead::Engine), "the engine's own") == 0 &&
+	          std::strcmp(walkers::EntryReadName(EntryRead::Detoured), "behind another plugin's detour") == 0 &&
+	          std::strcmp(walkers::EntryReadName(EntryRead::Unknown), "unknown") == 0,
+	      "the three readings named");
 }
 
 }  // namespace

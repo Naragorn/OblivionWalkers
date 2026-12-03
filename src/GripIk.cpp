@@ -20,6 +20,9 @@ constexpr UInt32 kRefNiNodeOffset = 0x3C;    // TESObjectREFR::niNode: its 3D (t
 
 LogFn g_log = nullptr;
 bool g_installed = false;
+// HandsOn of the INI, and whether the hook was tried in this game.
+bool g_wanted = false;
+bool g_tried = false;
 GripTable g_table;
 GripHold g_holds[kGripMost];
 UInt32 g_holdCount = 0;
@@ -280,19 +283,19 @@ void __cdecl GripStep() {
 	}
 }
 
-}  // namespace
-
-void ConfigureGripIk(bool enabled, LogFn log) {
-	g_log = log;
-	if (g_installed || log == nullptr) {
-		return;
-	}
-	if (!enabled) {
-		log("Grip: [Grab] HandsOn=0 - the holders keep the hold idle's arms, the world render's call left alone");
-		return;
-	}
-	if (std::memcmp(reinterpret_cast<const void*>(kUpdateNode), kUpdateNodeBytes, sizeof(kUpdateNodeBytes)) != 0) {
-		log("Grip: the engine's node update at %08X does not read as 1.2.416's - no hands laid on", kUpdateNode);
+// The hook goes in once, at the first question about it in the game (the
+// first grab's reach, the first holds sent) and not at the plugin's load:
+// the plugins load in the folder's order, and one that loads after this and
+// writes the same place (Blockhead's jump) would drop a thunk written before
+// it without a word.
+void InstallHook() {
+	const LogFn log = g_log;
+	const auto* const update = reinterpret_cast<const UInt8*>(kUpdateNode);
+	const EntryRead entry = ReadUpdateNode(update);
+	if (entry == EntryRead::Unknown) {
+		log("Grip: the engine's node update at %08X reads %02X %02X %02X %02X %02X %02X %02X %02X, not 1.2.416's - "
+		    "no hands laid on",
+		    kUpdateNode, update[0], update[1], update[2], update[3], update[4], update[5], update[6], update[7]);
 		return;
 	}
 	auto* const site = reinterpret_cast<UInt8*>(kWorldRenderCall);
@@ -317,14 +320,33 @@ void ConfigureGripIk(bool enabled, LogFn log) {
 	FlushInstructionCache(GetCurrentProcess(), thunk, kGripThunkBytes);
 	g_installed = true;
 	log("Grip: the world render's call at %08X (it went to %08X, %s) now passes the grips' step at %08X first - "
-	    "[Grab] HandsOn=1",
-	    kWorldRenderCall, call.target, call.why, reinterpret_cast<UInt32>(thunk));
+	    "[Grab] HandsOn=1; the node update at %08X is %s",
+	    kWorldRenderCall, call.target, call.why, reinterpret_cast<UInt32>(thunk), kUpdateNode, EntryReadName(entry));
 }
 
-bool GripIkOn() { return g_installed; }
+}  // namespace
+
+void ConfigureGripIk(bool enabled, LogFn log) {
+	g_log = log;
+	if (g_installed || log == nullptr) {
+		return;
+	}
+	g_wanted = enabled;
+	g_tried = false;
+	log(enabled ? "Grip: [Grab] HandsOn=1 - the world render's call is taken at the first grab"
+	            : "Grip: [Grab] HandsOn=0 - the holders keep the hold idle's arms, the world render's call left alone");
+}
+
+bool GripIkOn() {
+	if (g_wanted && !g_tried) {
+		g_tried = true;
+		InstallHook();
+	}
+	return g_installed;
+}
 
 void SetGripHolds(const GripHold* holds, UInt32 count, float dt) {
-	if (!g_installed) {
+	if (!GripIkOn()) {
 		return;
 	}
 	g_holdCount = count < kGripMost ? count : kGripMost;

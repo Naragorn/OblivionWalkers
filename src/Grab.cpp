@@ -740,6 +740,9 @@ void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
 
 // 4.25's test switch: the nearest walker moved before the person nearest the
 // player, turned to it, grabbing as at a hit.
+// 4.26: beside the person, square to the line from the player (50 degrees
+// before) - the camera sees the two side by side and the arm between them.
+constexpr float kTestPersonSideDegrees = 90.0f;
 void TestGrabPerson() {
 	const UInt32 person = g_services.nearestPerson != nullptr ? g_services.nearestPerson(4000.0f) : 0;
 	const UInt32 walker = g_services.nearestWalker != nullptr ? g_services.nearestWalker(4000.0f, nullptr, 0) : 0;
@@ -754,7 +757,8 @@ void TestGrabPerson() {
 	if (!LooksLikeObject(player) ||
 	    !BeyondVictim(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
 	                  FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4),
-	                  TestStandUnits(GripIkOn() ? GripKind::HeldArm : GripKind::None), 50.0f, dx, dy, face)) {
+	                  TestStandUnits(GripIkOn() ? GripKind::HeldArm : GripKind::None), kTestPersonSideDegrees, dx, dy,
+	                  face)) {
 		g_services.log("Grab: people's test - the person stands on the player's spot, no walker placed");
 		return;
 	}
