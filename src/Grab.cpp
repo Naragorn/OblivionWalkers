@@ -747,7 +747,7 @@ void TestGrab(UInt32 player) {
 }
 
 void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
-	const float angle = TestHolderAngle(k, PlayerInThirdPerson(player));
+	const float angle = TestHolderAngle(k, PlayerInThirdPerson(player), TestHoldersOf(*g_settings));
 	const float heading = FloatAt(player + kRefRotZOffset) + angle / 57.29578f;
 	const UInt32 refId = FormIdOf(walker);
 	Arm arm = Arm::None;

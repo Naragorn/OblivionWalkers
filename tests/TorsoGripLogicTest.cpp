@@ -178,14 +178,28 @@ void TestPoints() {
 	Check(!walkers::TorsoPointFor(TorsoTarget::UpperArm, false, bad, Vec3{50.0f, 0.0f, 100.0f}, 0.5f, p),
 	      "an upper arm of no length: no point");
 
-	std::printf("The shoulder a reach is taken to\n");
-	Check(walkers::NearerShoulder(v, Vec3{30.0f, 40.0f, 100.0f}, p) && Near(p, v.rightShoulder),
-	      "a holder nearer the right shoulder: the right");
-	Check(walkers::NearerShoulder(v, Vec3{-30.0f, -40.0f, 100.0f}, p) && Near(p, v.leftShoulder),
-	      "nearer the left: the left");
-	Check(walkers::NearerShoulder(v, Vec3{0.0f, 40.0f, 100.0f}, p) && Near(p, v.leftShoulder), "as near both: the left");
-	Check(!walkers::NearerShoulder(v, Vec3{0.0f, kNan, 100.0f}, p) && !walkers::NearerShoulder(bad, Vec3{kNan, 0.0f, 0.0f}, p),
-	      "a place that is not a number: none");
+	std::printf("How far the farther hand has to go\n");
+	// Before the victim, straight on: both hands as far.
+	const Vec3 hl{12.0f, 40.0f, 109.0f};
+	const Vec3 hr{-12.0f, 40.0f, 109.0f};
+	TorsoPlan plan = walkers::PlanTorso(v, true, hl, true, hr);
+	Check(Near(walkers::TorsoFarthest(plan, v, hl, hr, 0.5f), 36.01f), "straight on: the way of either hand (40 to the shoulder's top, less the 4 back)");
+	// Turned off the line: the hand with the longer way counts.
+	const Vec3 farRight{-12.0f, 60.0f, 109.0f};
+	plan = walkers::PlanTorso(v, true, hl, true, farRight);
+	Check(Near(walkers::TorsoFarthest(plan, v, hl, farRight, 0.5f), 56.01f, 0.05f), "one shoulder farther off: its hand's way");
+	plan = walkers::PlanTorso(v, true, hl, false, hr);
+	Check(Near(walkers::TorsoFarthest(plan, v, hl, hr, 0.5f), 36.01f), "one arm: that hand's way");
+	Check(walkers::TorsoFarthest(TorsoPlan{}, v, hl, hr, 0.5f) < 0.0f, "no plan: not known");
+	plan = walkers::PlanTorso(v, true, hl, true, hr);
+	Check(walkers::TorsoFarthest(plan, v, Vec3{kNan, 0.0f, 0.0f}, hr, 0.5f) < 0.0f, "a point that does not read: not known");
+	Vec3 mid{};
+	Check(walkers::ShouldersMiddle(v, mid) && Near(mid, Vec3{0.0f, 0.0f, 105.0f}), "the middle between the shoulders: where a lunge goes");
+	TorsoShape nan = v;
+	nan.leftShoulder.y = kNan;
+	Check(!walkers::ShouldersMiddle(nan, mid), "a shoulder that is not a number: no middle");
+
+	std::printf("The names\n");
 	Check(std::strcmp(walkers::TorsoTargetName(TorsoTarget::LeftShoulder), "the left shoulder") == 0 &&
 	          std::strcmp(walkers::TorsoTargetName(TorsoTarget::RightShoulder), "the right shoulder") == 0 &&
 	          std::strcmp(walkers::TorsoTargetName(TorsoTarget::UpperArm), "the upper arm") == 0 &&

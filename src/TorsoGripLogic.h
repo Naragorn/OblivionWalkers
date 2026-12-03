@@ -206,14 +206,42 @@ inline bool TorsoPointFor(TorsoTarget target, bool nearLeft, const TorsoShape& v
 	return true;
 }
 
-// The shoulder nearer `from`, the left on a tie: what a torso holder's reach
-// at the hit is taken to. False for a value that is not a number.
-inline bool NearerShoulder(const TorsoShape& v, const Vec3& from, Vec3& out) {
+// How far the farther of the plan's hands has to go, from its own shoulder
+// to its point: what a torso holder's reach at the hit is taken by - by the
+// nearer hand alone the other came up short (run 2026-12-03 12:45: a walker
+// 20 degrees off the line behind its victim, "the left reached, the right
+// 13.0 short"). -1: no plan, or a point that does not read.
+inline float TorsoFarthest(const TorsoPlan& plan, const TorsoShape& v, const Vec3& holderLeft, const Vec3& holderRight,
+                           float armShare) {
 	using namespace grip;
-	if (!Finite(v.leftShoulder) || !Finite(v.rightShoulder) || !Finite(from)) {
+	if (!plan.use) {
+		return -1.0f;
+	}
+	float farthest = -1.0f;
+	for (UInt32 i = 0; i < 2; ++i) {
+		const TorsoTarget target = i == 0 ? plan.left : plan.right;
+		if (target == TorsoTarget::None) {
+			continue;
+		}
+		const Vec3& shoulder = i == 0 ? holderLeft : holderRight;
+		Vec3 point{};
+		if (!TorsoPointFor(target, plan.nearLeft, v, shoulder, armShare, point)) {
+			return -1.0f;
+		}
+		const float way = Length(Sub(point, shoulder));
+		farthest = way > farthest ? way : farthest;
+	}
+	return farthest;
+}
+
+// The middle between the victim's shoulders: where a torso holder's lunge
+// goes. False for a value that is not a number.
+inline bool ShouldersMiddle(const TorsoShape& v, Vec3& out) {
+	using namespace grip;
+	if (!Finite(v.leftShoulder) || !Finite(v.rightShoulder)) {
 		return false;
 	}
-	out = Length(Sub(from, v.leftShoulder)) <= Length(Sub(from, v.rightShoulder)) ? v.leftShoulder : v.rightShoulder;
+	out = Lerp(v.leftShoulder, v.rightShoulder, 0.5f);
 	return true;
 }
 

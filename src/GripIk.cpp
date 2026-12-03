@@ -290,15 +290,15 @@ bool TorsoHangs(const TorsoSlot& t) {
 	return t.plan.use;
 }
 
-// A torso holder's slot looked up: the victim's shoulders and elbows, the
-// holder's arms, and the plan - which hand goes where, kept for the hold.
-bool ResolveTorso(const GripEntry& e, SlotBones& b, UInt32 walkerRoot, UInt32 victimRoot) {
-	TorsoSlot t;
+// The two skeletons' bones for a torso holder and its plan - which hand goes
+// where. False with `why` when a bone is missing.
+bool FindTorso(UInt32 walkerRoot, UInt32 victimRoot, TorsoSlot& t, const char*& why) {
 	bool has[2] = {false, false};
 	for (UInt32 i = 0; i < 2; ++i) {
 		const ArmNodes theirs = ArmOf(victimRoot, i == 0);
 		if (theirs.upper == 0 || theirs.fore == 0 || !ForeUnder(theirs.fore, theirs.upper)) {
-			return Refused(e, b, "the victim's shoulders not found, or a forearm does not hang under its upper arm");
+			why = "the victim's shoulders not found, or a forearm does not hang under its upper arm";
+			return false;
 		}
 		t.shoulder[i] = theirs.upper;
 		t.elbow[i] = theirs.fore;
@@ -311,13 +311,25 @@ bool ResolveTorso(const GripEntry& e, SlotBones& b, UInt32 walkerRoot, UInt32 vi
 		}
 	}
 	if (!has[0] && !has[1]) {
-		return Refused(e, b, "the walker has no Bip01 arm to hold with");
+		why = "the walker has no Bip01 arm to hold with";
+		return false;
 	}
 	const Vec3 none{0.0f, 0.0f, 0.0f};
 	t.plan = PlanTorso(ShapeOf(t), has[0], has[0] ? BoneWorld(t.upper[0]).pos : none, has[1],
 	                   has[1] ? BoneWorld(t.upper[1]).pos : none);
 	if (!t.plan.use) {
-		return Refused(e, b, "the victim's shoulders do not read");
+		why = "the victim's shoulders do not read";
+		return false;
+	}
+	return true;
+}
+
+// A torso holder's slot looked up, and kept for the hold.
+bool ResolveTorso(const GripEntry& e, SlotBones& b, UInt32 walkerRoot, UInt32 victimRoot) {
+	TorsoSlot t;
+	const char* why = "";
+	if (!FindTorso(walkerRoot, victimRoot, t, why)) {
+		return Refused(e, b, why);
 	}
 	b.place = 0;
 	if (t.plan.beside) {
@@ -609,31 +621,19 @@ GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {
 	if (kind == GripKind::None || !LooksLikeObject(walkerRoot) || !LooksLikeObject(victimRoot)) {
 		return reach;
 	}
-	Vec3 mine[2] = {};
-	UInt32 arms = 0;
-	for (const bool left : {true, false}) {
-		const UInt32 shoulder = BoneNode(walkerRoot, ArmBoneNames(left).upper);
-		if (shoulder != 0) {
-			mine[arms++] = BoneWorld(shoulder).pos;
-		}
-	}
-	if (arms == 0) {
-		return reach;
-	}
 	Vec3 point{};
+	float best = -1.0f;
 	if (kind == GripKind::OnBody) {
-		// 4.27: the torso - the shoulder nearer the walker.
-		const UInt32 left = BoneNode(victimRoot, ArmBoneNames(true).upper);
-		const UInt32 right = BoneNode(victimRoot, ArmBoneNames(false).upper);
-		if (left == 0 || right == 0) {
+		// 4.27: the torso - by the hand with the longer way, towards the
+		// middle between the shoulders.
+		TorsoSlot t;
+		const char* why = "";
+		if (!FindTorso(walkerRoot, victimRoot, t, why) || !ShouldersMiddle(ShapeOf(t), point)) {
 			return reach;
 		}
-		TorsoShape shape;
-		shape.leftShoulder = BoneWorld(left).pos;
-		shape.rightShoulder = BoneWorld(right).pos;
-		if (!NearerShoulder(shape, arms == 2 ? Lerp(mine[0], mine[1], 0.5f) : mine[0], point)) {
-			return reach;
-		}
+		const Vec3 none{0.0f, 0.0f, 0.0f};
+		best = TorsoFarthest(t.plan, ShapeOf(t), t.upper[0] != 0 ? BoneWorld(t.upper[0]).pos : none,
+		                     t.upper[1] != 0 ? BoneWorld(t.upper[1]).pos : none, BodyGripShare(0));
 	} else {
 		const ArmBones names = ArmBoneNames(VictimArmLeft(arm, StandsOn(walker, victim)));
 		const UInt32 upper = BoneNode(victimRoot, names.upper);
@@ -641,11 +641,14 @@ GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {
 			return reach;
 		}
 		point = BoneWorld(upper).pos;
-	}
-	float best = -1.0f;
-	for (UInt32 i = 0; i < arms; ++i) {
-		const float d = Length(Sub(mine[i], point));
-		best = best < 0.0f || d < best ? d : best;
+		for (const bool left : {true, false}) {
+			const UInt32 shoulder = BoneNode(walkerRoot, ArmBoneNames(left).upper);
+			if (shoulder == 0) {
+				continue;
+			}
+			const float d = Length(Sub(BoneWorld(shoulder).pos, point));
+			best = best < 0.0f || d < best ? d : best;
+		}
 	}
 	if (best < 0.0f || !Finite(best)) {
 		return reach;

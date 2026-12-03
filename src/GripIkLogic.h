@@ -328,10 +328,12 @@ inline bool LungeSpot(float fromX, float fromY, float pointX, float pointY, floa
 // Where a test grab stands its walker, units from its victim's spot: 62 as
 // before where no hand is laid on here (the hold idle's hands about 45
 // ahead of it meet the body), nearer for a held arm - the shoulders within
-// its reach - and nearer still for a body holder, whose point stays where
-// it is. Not measured as the right amounts: looked at in the films.
+// its reach - and nearer still for a torso holder, whose points stay where
+// they are: 38 since 4.27 (at 45 a walker straight before the player had
+// both hands 9 to 10 units short of the shoulders, run 2026-12-03 12:51).
+// Not measured as the right amounts: looked at in the films.
 inline float TestStandUnits(GripKind kind) {
-	return kind == GripKind::HeldArm ? 52.0f : (kind == GripKind::OnBody ? 45.0f : 62.0f);
+	return kind == GripKind::HeldArm ? 52.0f : (kind == GripKind::OnBody ? 38.0f : 62.0f);
 }
 
 // ------------------------------------------------------------ One arm's plan

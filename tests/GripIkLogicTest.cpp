@@ -230,8 +230,8 @@ void TestHeldArm() {
 	Check(walkers::HoldReachUnits(s, GripKind::HeldArm) == 73.0f, "ReachUnits 50: 73");
 
 	Check(walkers::TestStandUnits(GripKind::None) == 62.0f && walkers::TestStandUnits(GripKind::HeldArm) == 52.0f &&
-	          walkers::TestStandUnits(GripKind::OnBody) == 45.0f,
-	      "a test grab's walker stands 62 units off as before, 52 for a held arm, 45 for a body holder");
+	          walkers::TestStandUnits(GripKind::OnBody) == 38.0f,
+	      "a test grab's walker stands 62 units off as before, 52 for a held arm, 38 for a torso holder");
 
 	float x = 0.0f;
 	float y = 0.0f;

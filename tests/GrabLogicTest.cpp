@@ -349,10 +349,15 @@ void TestTestGrab() {
 	          walkers::TestHolderAngle(2) == -50.0f && walkers::TestHolderAngle(3) == 180.0f &&
 	          walkers::TestHolderAngle(9) == 0.0f,
 	      "the test's walkers stand before the player, right, left, behind");
-	Check(walkers::TestHolderAngle(0, false) == 0.0f && walkers::TestHolderAngle(1, false) == 50.0f &&
-	          walkers::TestHolderAngle(2, false) == -50.0f && walkers::TestHolderAngle(3, false) == 28.0f &&
-	          walkers::TestHolderAngle(9, false) == 0.0f,
-	      "in first person the fourth stands before the player too: only what he sees grabs him (4.27)");
+	Check(walkers::TestHolderAngle(0, false, 4) == -22.0f && walkers::TestHolderAngle(1, false, 4) == 50.0f &&
+	          walkers::TestHolderAngle(2, false, 4) == -50.0f && walkers::TestHolderAngle(3, false, 4) == 22.0f &&
+	          walkers::TestHolderAngle(9, false, 4) == 0.0f,
+	      "four on a first-person player: all before him, the first and the fourth to either side of his forward (4.27)");
+	Check(walkers::TestHolderAngle(0, false, 1) == 0.0f && walkers::TestHolderAngle(0, false, 3) == 0.0f &&
+	          walkers::TestHolderAngle(1, false, 3) == 50.0f && walkers::TestHolderAngle(2, false, 3) == -50.0f,
+	      "fewer than four on a first-person player: as before, the first straight ahead");
+	Check(walkers::TestHolderAngle(0, true, 4) == 0.0f && walkers::TestHolderAngle(3, true, 4) == 180.0f,
+	      "third person: the fourth behind him, as before");
 	float ox = 0.0f;
 	float oy = 0.0f;
 	float face = 0.0f;

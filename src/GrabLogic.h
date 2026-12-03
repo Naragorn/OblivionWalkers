@@ -158,14 +158,19 @@ inline bool TestGrabDue(const GrabSettings& s, float& clock, float dt, bool anyo
 // angle off the player's heading, degrees - before it, then right and left
 // of it, then behind.
 // 4.27: a player in first person is grabbed only from where he looks
-// (TorsoGripLogic.h SeenByPlayer), so there the fourth stands before him
-// too, between the first and the one on his right.
-inline float TestHolderAngle(UInt32 k, bool thirdPerson = true) {
+// (TorsoGripLogic.h SeenByPlayer), so four of them (`holders`) all stand
+// before him: the first and the fourth 22 degrees to either side of his
+// forward. One at 0 and one at 28 degrees stood in each other - the fourth
+// ended 92 units off, out of reach (run 2026-12-03 12:51).
+inline float TestHolderAngle(UInt32 k, bool thirdPerson = true, UInt32 holders = kGrabMostHolders) {
 	constexpr float kAngles[kGrabMostHolders] = {0.0f, 50.0f, -50.0f, 180.0f};
 	if (k >= kGrabMostHolders) {
 		return 0.0f;
 	}
-	return k == 3 && !thirdPerson ? 28.0f : kAngles[k];
+	if (!thirdPerson && holders >= kGrabMostHolders && (k == 0 || k == 3)) {
+		return k == 0 ? -22.0f : 22.0f;
+	}
+	return kAngles[k];
 }
 
 // The people's test person's spot: `units` before the player (px, py) along
