@@ -389,10 +389,10 @@ void TestMessage() {
 	GrabState g;
 	Arm arm = Arm::None;
 	UInt32 words[walkers::kGrabMessageWords];
-	Check(walkers::GrabMessage(g, words) == 4 && words[0] == 0, "nobody holds: the count 0 alone");
+	Check(walkers::GrabMessage(g, words, false) == 4 && words[0] == 0, "nobody holds: the count 0 alone");
 	walkers::TryGrab(g, s, 0xFF000F01, Arm::Right, 0, &arm);
 	walkers::TryGrab(g, s, 0xFF000F02, Arm::Left, 0, &arm);
-	const UInt32 bytes = walkers::GrabMessage(g, words);
+	const UInt32 bytes = walkers::GrabMessage(g, words, false);
 	Check(bytes == 20 && words[0] == 2 && words[1] == 0xFF000F01 && words[2] == 2 && words[3] == 0xFF000F02 &&
 	          words[4] == 1,
 	      "two holders: the count, then each reference with its arm (1 left, 2 right)");
@@ -567,6 +567,42 @@ void TestNeeded() {
 	GrabSettings off = s;
 	off.strugglePresses = 0;
 	Check(walkers::StrugglePressesNeeded(off, 5, 0.0f, 100.0f) == 0, "StrugglePresses 0: off whatever the crowd");
+}
+
+// 4.27's open bug (found 2026-12-03): a walker that held the torso alone was
+// not in 'WGRB', so OBVR left the VR player's stick free. The torso's holders
+// go to an OBVR that says it takes them ('WGVR''s second word).
+void TestTorsoToObvr() {
+	std::printf("To OBVR: the torso's holders, for an OBVR that takes them\n");
+	GrabSettings s;
+	s.chancePercent = 100;
+	GrabState g;
+	Arm arm = Arm::None;
+	walkers::TryGrab(g, s, 0xFF003001, Arm::Right, 0, &arm, false, true);
+	Check(arm == Arm::Body, "a walker before the player goes for the torso first: it holds the body");
+	UInt32 words[walkers::kGrabMessageWords];
+	Check(walkers::GrabMessage(g, words, false) == 4 && words[0] == 0,
+	      "an older OBVR: the torso holder alone reads as nobody, as before");
+	Check(walkers::GrabMessage(g, words, true) == 12 && words[0] == 1 && words[1] == 0xFF003001 && words[2] == 3,
+	      "an OBVR that takes the torso: one holder, arm 3 - its stick locks");
+	walkers::TryGrab(g, s, 0xFF003002, Arm::Left, 0, &arm);
+	Check(walkers::GrabMessage(g, words, true) == 20 && words[0] == 2 && words[2] == 3 && words[4] == 1,
+	      "then an arm: both, in the order they took hold");
+	Check(walkers::GrabMessage(g, words, false) == 12 && words[0] == 1 && words[2] == 1,
+	      "to an older OBVR the arm alone");
+
+	std::printf("OBVR's hello says whether it takes the torso\n");
+	const UInt32 older[1] = {1};
+	const UInt32 takes[2] = {1, walkers::kObvrTakesBody};
+	const UInt32 notTaking[2] = {1, 0};
+	const UInt32 otherBit[2] = {1, 2};
+	Check(!walkers::ObvrTakesBodyOf(older, 4), "one word (an older OBVR): it does not");
+	Check(walkers::ObvrTakesBodyOf(takes, 8), "a second word with bit 0: it does");
+	Check(!walkers::ObvrTakesBodyOf(notTaking, 8) && !walkers::ObvrTakesBodyOf(otherBit, 8),
+	      "a second word without bit 0: it does not");
+	Check(!walkers::ObvrTakesBodyOf(nullptr, 8) && !walkers::ObvrTakesBodyOf(takes, 7), "no data, or too short: it does not");
+	bool vr = false;
+	Check(walkers::VrHelloOf(takes, 8, vr) && vr, "the two-word hello still says VR by its first word");
 }
 
 void TestShake() {
@@ -809,11 +845,14 @@ void TestManyHolders() {
 	Check(n == 3 && ev[2].lethal && four.bites == 3 && four.over,
 	      "four holders, 4 s: three bite at once, the third the last (BitesToDie 3) - surrounded is dead");
 
-	std::printf("To OBVR: only the arms\n");
+	std::printf("To an older OBVR: only the arms\n");
 	UInt32 words[walkers::kGrabMessageWords];
-	const UInt32 bytes = walkers::GrabMessage(four, words);
+	const UInt32 bytes = walkers::GrabMessage(four, words, false);
 	Check(bytes == 20 && words[0] == 2 && words[2] == 2 && words[4] == 1,
-	      "four hold: OBVR hears the two arms only - its grip knows two forearms (and refuses more than two)");
+	      "four hold: an OBVR that does not take the torso hears the two arms only (it refuses more than two)");
+	const UInt32 all = walkers::GrabMessage(four, words, true);
+	Check(all == 36 && words[0] == 4 && words[2] == 2 && words[4] == 1 && words[6] == 3 && words[8] == 3,
+	      "an OBVR that takes the torso: all four, the torso's two as arm 3");
 	UInt32 bite[walkers::kGrabBiteWords];
 	const GrabEvent body{GrabEvent::Bite, 0xFF002012, Arm::Body, LetGo::Dead, false, 1};
 	Check(walkers::GrabBiteMessage(body, s, bite) == 16 && bite[0] == 3, "a bite from the body: the arm word 3");
@@ -938,6 +977,7 @@ int main() {
 	TestOutOfReach();
 	TestBitesForgotten();
 	TestMessage();
+	TestTorsoToObvr();
 	TestTestGrab();
 	TestStruggle();
 	TestNeeded();

@@ -124,6 +124,9 @@ UInt32 g_walkersNear = 0;
 // VR: OBVR's hello says whether the player plays in VR; its strokes of each
 // held hand (left, right) wait here for the tick, each arm with its count.
 bool g_vr = false;
+// OBVR takes the torso's holders in 'WGRB' (its hello's second word,
+// GrabLogic.h ObvrTakesBodyOf).
+bool g_obvrTakesBody = false;
 UInt32 g_strokes[2] = {0, 0};
 Struggle g_shake[2];
 UInt32 g_shakeNeeded = 0;
@@ -246,7 +249,7 @@ void SendState() {
 		return;
 	}
 	UInt32 words[kGrabMessageWords];
-	const UInt32 bytes = GrabMessage(g_state, words);
+	const UInt32 bytes = GrabMessage(g_state, words, g_obvrTakesBody);
 	g_messaging->Dispatch(g_pluginHandle, kGrabStateMessage, words, bytes, kObvr);
 }
 
@@ -1033,10 +1036,13 @@ void OnObvrMessage(obse::MessagingInterface::Message* message) {
 			++g_strokes[arm == Arm::Left ? 0 : 1];
 		}
 	} else if (message->type == kGrabVrMessage && VrHelloOf(message->data, message->dataLen, vr)) {
-		if (vr != g_vr && g_services.log != nullptr) {
-			g_services.log("Grab: OBVR says the player plays %s", vr ? "in VR - a held arm is shaken off" : "flat");
+		const bool body = ObvrTakesBodyOf(message->data, message->dataLen);
+		if ((vr != g_vr || body != g_obvrTakesBody) && g_services.log != nullptr) {
+			g_services.log("Grab: OBVR says the player plays %s%s", vr ? "in VR - a held arm is shaken off" : "flat",
+			               body ? "; it takes the torso's holders (they lock its stick too)" : "");
 		}
 		g_vr = vr;
+		g_obvrTakesBody = body;
 	} else if (message->type == kGrabHoldPointMessage) {
 		Arm arm = Arm::None;
 		Forearm f;

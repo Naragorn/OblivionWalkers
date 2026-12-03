@@ -1,0 +1,64 @@
+# A torso holder roots the VR player (docs/walkers-spec.md 4.27's open bug,
+# found 2026-12-03: 'WGRB' carried the arms' holders only, so OBVR never
+# locked the stick for a walker that holds the torso alone). One walker
+# placed before the player in god mode; the run's plugin INI
+# (tools/grab-together-harness.sh torso) has [Grab] TestGrabSeconds=6,
+# TestGrabHolders=1, TestGrabTorso=1, ChancePercent=100, StruggleHits=99 and
+# BitesToDie=8: about 6 s after the world is there the walker is moved before
+# the player and takes the torso, and the hold lasts some 30 s. While it
+# holds, the stick is pulled back for 2 s (away from the walker).
+#
+# Rooted: OBVR names the body holder ("Walkers: 1 holder(s) ... body
+# FF...") and says "held - the stick does not walk"; Walkers' line a second
+# reads "the player rooted moved 0 units" and the holder stays at hand.
+# Not rooted (before the fix): OBVR reads "Walkers: 0 holder(s)", the player
+# walks off and the holder's distance grows while it still holds.
+#
+# Runs on OBVR's harness through tools/grab-together-harness.sh torso; the
+# OBVR under test by WALKERS_RUNNER_ARGS="--plugin .../OBVR.dll".
+
+ini Hands Enabled=1
+ini Hands WalkersShake=1
+ini Debug TestWalkersHold=0
+ini Debug GripTrace=0
+ini Render MonitorMenusOnly=0
+console-at ready tgm
+console-at ready player.setangle z 270
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 300 0
+
+expect HandScript: finished
+expect Walkers: 'WGVR' 1 taken
+expect Walkers: 1 holder(s)
+expect Walkers shake: held - the stick does not walk
+reject HandScript: WARNING
+reject Walkers: a 'WGRB' message
+
+wait 12
+head yaw 0
+head pitch -25
+right pos 0.25 -0.40 -0.35
+left pos -0.25 -0.40 -0.35
+wait 1
+mark ready
+wait 1
+mark placed
+wait 2
+mark grab-0
+wait 1
+mark grab-1
+wait 1
+mark hold-1
+wait 1
+mark hold-2
+left stick 0 -1
+wait 1
+mark pulled-1
+wait 1
+left stick 0 0
+mark pulled-2
+wait 1
+mark hold-3
+wait 1
+mark hold-4
+wait 2
+mark end

@@ -687,23 +687,28 @@ inline float BiteDamage(const GrabSettings& s, float baseHealth, float currentHe
 	return take;
 }
 
-// To OBVR ('WGRB' in memory): the holders, so it can pull the held hand and
-// free it at a shake. The words: the count, then each holder's reference
-// and arm (1 left, 2 right). Sent whenever a holder takes hold or lets go.
-// The arms' holders only (4.25): OBVR's grip knows two forearms and refuses
-// a message of more than two holders or another arm (WalkersShake.h
-// ParseWalkersHolds, read 2026-12-01); a body holder is never alone, the
-// arms are taken first.
+// To OBVR ('WGRB' in memory): the holders, so it can pull the held hand,
+// free it at a shake and keep the stick from walking. The words: the count,
+// then each holder's reference and arm (1 left, 2 right, 3 the torso). Sent
+// whenever a holder takes hold or lets go. The torso's holders go only to an
+// OBVR that said it takes them ('WGVR''s second word, kObvrTakesBody): an
+// older one knows two forearms and refuses a message of more than two
+// holders or another arm whole (WalkersShake.h ParseWalkersHolds, read
+// 2026-12-01). Since 4.27 a torso holder can hold alone (from behind always,
+// from the front by TorsoPercent); left out, it left the VR player's stick
+// free (4.27's bug, fixed 2026-12-03).
 inline constexpr UInt32 kGrabStateMessage = 0x42524757;
 // From OBVR ('WGFR'): one word, the holder the player shook off.
 inline constexpr UInt32 kGrabFreeMessage = 0x52464757;
 inline constexpr UInt32 kGrabMessageWords = 1 + 2 * kGrabMostHolders;
 
-// The state message's words; returns its bytes.
-inline UInt32 GrabMessage(const GrabState& g, UInt32* words) {
+// The state message's words; returns its bytes. `bodyToo`: the torso's
+// holders as well (arm 3), for an OBVR that said it takes them
+// (ObvrTakesBodyOf).
+inline UInt32 GrabMessage(const GrabState& g, UInt32* words, bool bodyToo) {
 	UInt32 n = 0;
 	for (UInt32 i = 0; i < g.count; ++i) {
-		if (!HasForearm(g.holders[i].arm)) {
+		if (!HasForearm(g.holders[i].arm) && !(bodyToo && g.holders[i].arm == Arm::Body)) {
 			continue;
 		}
 		words[1 + 2 * n] = g.holders[i].refId;
@@ -715,7 +720,7 @@ inline UInt32 GrabMessage(const GrabState& g, UInt32* words) {
 }
 
 // To OBVR ('WGBT' in memory), at each bite: the arm (1 left, 2 right, 3 the
-// body - 4.25; OBVR before 2026-12-01 refuses the 3), which
+// body - 4.25; an OBVR that does not take the torso refuses the 3), which
 // bite, of how many, and 1 for the last - so it can show the bite on the
 // body in VR (a jolt in the hand, a red flash), where no line is said.
 inline constexpr UInt32 kGrabBiteMessage = 0x54424757;
@@ -763,6 +768,18 @@ inline bool VrHelloOf(const void* data, UInt32 length, bool& vr) {
 	}
 	vr = *static_cast<const UInt32*>(data) != 0;
 	return true;
+}
+
+// 'WGVR''s second word (OBVR since 2026-12-03), bit 0: it takes the torso's
+// holders (arm 3) in 'WGRB' and 'WGBT'. An older OBVR sends one word and
+// refuses a 'WGRB' with arm 3 whole - its arms' holders would go too.
+inline constexpr UInt32 kObvrTakesBody = 1;
+
+inline bool ObvrTakesBodyOf(const void* data, UInt32 length) {
+	if (data == nullptr || length < 8) {
+		return false;
+	}
+	return (static_cast<const UInt32*>(data)[1] & kObvrTakesBody) != 0;
 }
 
 inline bool FreeRequestOf(const void* data, UInt32 length, UInt32& refId) {
