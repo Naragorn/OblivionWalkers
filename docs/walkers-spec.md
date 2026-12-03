@@ -6735,6 +6735,22 @@ its victim reached round for a forearm.
   (`kTorsoMostHolders`); a third that wants it takes an arm. With both arms
   held the next takes the torso wherever it stands, as before. `MaxHolders`
   stays 4: two arms, two on the torso.
+- **The player is grabbed only by what he sees, in first person** (Nadi,
+  2026-12-03: "den player dürfen sie wenn er in 3rd person ist von allen
+  richtungen grabben. in 1st person (und damit auch obvr full vr mode) nur
+  im sichtfeld also dann whl nur arme torso front"). In third person
+  (`PlayerCharacter` +0x588, a byte, 1 in third person; OBVR reads the same)
+  every side grabs, as with people. In first person, and so in OBVR's VR,
+  only a walker within 60 degrees of the player's heading
+  (`SeenByPlayer`, `kFirstPersonViewDegrees`); a hit from beside or behind
+  stays a hit, with its damage. So there he is held by the arms and by the
+  torso from the front, never from behind. The 60 are chosen, not measured
+  (a headset shows about 50 to 55 degrees to a side, a flat 75-degree
+  picture 37). The view is taken as the player's heading: OBVR brings the
+  body round to the gaze (`PlayerYawForGaze`); how far the head may be off
+  the body was not read. People are grabbed from every side as before.
+  The test grab's fourth walker stands 28 degrees off a first-person
+  player's forward instead of behind him (`TestHolderAngle`).
 - **Where the hands go** (`PlanTorso`): before or behind, both hands on the
   shoulders, each on the shoulder of its own side, so no arm crosses the
   other. Beside the victim (one shoulder nearer than the other by more than
@@ -6760,6 +6776,9 @@ its victim reached round for a forearm.
   holder can be arm 3.
 
 **What changes for the player - Nadi's to weigh:**
+- In first person and VR a walker beside or behind the player no longer
+  grabs him at all: its hits hurt as any hit. Before, every walker's hit
+  could grab, whatever its side.
 - With `TorsoPercent=50` about half the walkers that come at the player
   from the front take the torso and not an arm. In VR that walker is not
   shaken off (shaking frees an arm's holder); it goes by a blow or a shove
@@ -6802,7 +6821,10 @@ plan and the points), `GrabLogicTest` (the torso first in `ArmFor` and
   not looked at;
 - the flat player and the headset, as 4.26; in VR whether OBVR shows
   anything for a first holder on arm 3;
-- the balance of `TorsoPercent=50` in VR (above).
+- the balance of `TorsoPercent=50` in VR (above);
+- the view rule: whether OBVR's VR reads as first person at +0x588 (the
+  harness's log will say: the test's fourth walker at 28 or at 180
+  degrees), and how the 60 degrees feel against the headset's picture.
 
 ## State-change audit (2026-11-28)
 
