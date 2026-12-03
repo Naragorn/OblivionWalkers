@@ -175,6 +175,23 @@ void TestWho() {
 	Check(walkers::GripPointOn(GripKind::OnBody, Vec3{0.0f, 0.0f, 100.0f}, Vec3{0.0f, 0.0f, 80.0f}, p) &&
 	          Near(p, Vec3{0.0f, 0.0f, 90.0f}),
 	      "a body holder: the middle of the upper arm");
+	Check(walkers::GripPointOn(GripKind::OnBody, Vec3{0.0f, 0.0f, 100.0f}, Vec3{0.0f, 0.0f, 80.0f}, p, 0.25f) &&
+	          Near(p, Vec3{0.0f, 0.0f, 95.0f}),
+	      "a second hand on the same upper arm: a quarter down from the shoulder");
+	Check(walkers::GripPointOn(GripKind::HeldArm, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 15.0f, 0.0f}, p, 0.25f) &&
+	          Near(p, Vec3{0.0f, 10.0f, 0.0f}),
+	      "a held arm takes no share: the wrist's place as before");
+	Check(walkers::BodyGripShare(0) == 0.5f && walkers::BodyGripShare(1) == 0.25f && walkers::BodyGripShare(2) == 0.75f &&
+	          walkers::BodyGripShare(3) == 0.5f,
+	      "the places on an upper arm: the middle, a quarter, three quarters, then the middle again");
+	const UInt8 noneTaken[1] = {0};
+	const UInt8 firstTaken[1] = {0};
+	const UInt8 twoTaken[2] = {0, 2};
+	const UInt8 allTaken[3] = {1, 0, 2};
+	Check(walkers::FreeBodyPlace(noneTaken, 0) == 0, "no other hand on the arm: the first place");
+	Check(walkers::FreeBodyPlace(firstTaken, 1) == 1, "the middle taken: the second place");
+	Check(walkers::FreeBodyPlace(twoTaken, 2) == 1, "the middle and the third taken: the place between is free");
+	Check(walkers::FreeBodyPlace(allTaken, 3) == 0, "all three taken: the first again (two hands on one place)");
 	Check(!walkers::GripPointOn(GripKind::None, Vec3{0.0f, 0.0f, 0.0f}, Vec3{0.0f, 15.0f, 0.0f}, p), "no kind: no point");
 	Check(!walkers::GripPointOn(GripKind::HeldArm, Vec3{1.0f, 1.0f, 1.0f}, Vec3{1.0f, 1.0f, 1.0f}, p),
 	      "a bone of no length: no point");
@@ -369,8 +386,8 @@ GripHold Hold(UInt32 holder, UInt32 victim, Arm arm, GripKind kind = GripKind::H
 	return h;
 }
 
-const walkers::GripEntry* EntryOf(const GripTable& t, UInt32 holder) {
-	for (const walkers::GripEntry& e : t.entries) {
+walkers::GripEntry* EntryOf(GripTable& t, UInt32 holder) {
+	for (walkers::GripEntry& e : t.entries) {
 		if (e.hold.holder == holder) {
 			return &e;
 		}
@@ -386,11 +403,31 @@ void TestTable() {
 	GripHold holds[2] = {Hold(0xA1, 0x50, Arm::Left), Hold(0xA2, 0x50, Arm::Body, GripKind::OnBody)};
 	walkers::StepGripTable(t, holds, 2, 0.125f);
 	Check(t.used == 2 && EntryOf(t, 0xA1) != nullptr && EntryOf(t, 0xA2) != nullptr, "two holds named: two entries");
-	Check(Near(EntryOf(t, 0xA1)->weight, 0.5f) && EntryOf(t, 0xA1)->held, "the first eases in");
+	Check(EntryOf(t, 0xA1)->weight == 0.0f && EntryOf(t, 0xA1)->held && !EntryOf(t, 0xA1)->reaches,
+	      "a new grip has no weight until a frame has shown it reaches");
+	walkers::StepGripTable(t, holds, 2, 0.125f);
+	Check(EntryOf(t, 0xA1)->weight == 0.0f, "still not shown to reach: still no weight");
+	EntryOf(t, 0xA1)->reaches = true;
+	EntryOf(t, 0xA2)->reaches = true;
+	walkers::StepGripTable(t, holds, 2, 0.125f);
+	Check(Near(EntryOf(t, 0xA1)->weight, 0.5f) && EntryOf(t, 0xA1)->held, "it reaches: the grip eases in");
 	const UInt32 serial = EntryOf(t, 0xA1)->serial;
 	Check(serial != 0 && EntryOf(t, 0xA2)->serial != serial, "each entry its own serial");
 	walkers::StepGripTable(t, holds, 2, 0.125f);
 	Check(EntryOf(t, 0xA1)->weight == 1.0f && EntryOf(t, 0xA1)->serial == serial, "named again: full weight, the same serial");
+	// Out of reach while held (a lunge still on its way, run 2026-12-03 11:42:
+	// the hand came in at full weight when the walker arrived): it eases out,
+	// and in again once it reaches.
+	EntryOf(t, 0xA1)->reaches = false;
+	walkers::StepGripTable(t, holds, 2, 0.125f);
+	Check(Near(EntryOf(t, 0xA1)->weight, 0.5f) && EntryOf(t, 0xA1)->held && EntryOf(t, 0xA2)->weight == 1.0f,
+	      "held but out of reach: it eases out, the other holder's grip stays");
+	walkers::StepGripTable(t, holds, 2, 0.125f);
+	Check(EntryOf(t, 0xA1) != nullptr && EntryOf(t, 0xA1)->weight == 0.0f && t.used == 2,
+	      "eased out but still held: the entry stays, waiting to reach");
+	EntryOf(t, 0xA1)->reaches = true;
+	walkers::StepGripTable(t, holds, 2, 0.25f);
+	Check(EntryOf(t, 0xA1)->weight == 1.0f, "it reaches again: back in");
 	// The first lets go: it eases out, then its slot is free.
 	walkers::StepGripTable(t, holds + 1, 1, 0.125f);
 	Check(t.used == 2 && Near(EntryOf(t, 0xA1)->weight, 0.5f) && !EntryOf(t, 0xA1)->held, "let go: easing out, still there");
@@ -407,8 +444,8 @@ void TestTable() {
 	holds[0] = Hold(0xA2, 0x60, Arm::Right);
 	walkers::StepGripTable(t, holds, 1, 0.0f);
 	Check(t.used == 1 && EntryOf(t, 0xA2)->hold.victim == 0x60 && EntryOf(t, 0xA2)->weight == 0.0f &&
-	          EntryOf(t, 0xA2)->serial != before,
-	      "the same walker on another victim: weight 0, a new serial");
+	          EntryOf(t, 0xA2)->serial != before && !EntryOf(t, 0xA2)->reaches,
+	      "the same walker on another victim: weight 0, a new serial, not shown to reach yet");
 	// Holds that name nothing are passed over.
 	GripHold empty[3] = {Hold(0, 0x50, Arm::Left), Hold(0xB1, 0, Arm::Left), Hold(0xB2, 0x50, Arm::Left, GripKind::None)};
 	walkers::StepGripTable(t, empty, 3, 0.0f);

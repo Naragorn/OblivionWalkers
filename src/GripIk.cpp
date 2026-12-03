@@ -48,6 +48,7 @@ struct SlotBones {
 	bool victimLeft = false;
 	bool sided = false;
 	bool reported = false;
+	UInt8 place = 0;  // a body holder's place on the upper arm (BodyGripShare)
 	const char* lastWhy = "";
 };
 SlotBones g_bones[kGripMost];
@@ -138,6 +139,19 @@ bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UIn
 	if (BoneParent(mine.upper) == 0 || BoneParent(held.upper) == 0) {
 		return Refused(e, b, "an upper arm without a parent");
 	}
+	if (e.hold.kind == GripKind::OnBody) {
+		// The first place no other hand on this arm has.
+		UInt8 taken[kGripMost];
+		UInt32 count = 0;
+		for (UInt32 i = 0; i < kGripMost; ++i) {
+			const SlotBones& other = g_bones[i];
+			if (&other != &b && other.resolved && other.victimUpper == held.upper &&
+			    g_table.entries[i].hold.kind == GripKind::OnBody) {
+				taken[count++] = other.place;
+			}
+		}
+		b.place = static_cast<UInt8>(FreeBodyPlace(taken, count));
+	}
 	b.resolved = true;
 	b.walkerRoot = walkerRoot;
 	b.victimRoot = victimRoot;
@@ -179,10 +193,11 @@ bool FrameIn(UInt32 node, UInt32 ancestor, Under& out) {
 
 // One arm solved and written by its two turns, the hand keeping its own
 // pose under the forearm; the engine's update carries it to what hangs on
-// it. The bones' lengths come from the locals (GripIkLogic.h, "An arm is
+// it. `write` false: only whether it can be laid on (and where it would
+// end), nothing written. The bones' lengths come from the locals (GripIkLogic.h, "An arm is
 // written by its two turns alone"). `length`: the arm's, shoulder to wrist.
 bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
-            LimbSolve& solved, const char*& why) {
+            bool write, LimbSolve& solved, const char*& why) {
 	Under foreIn;
 	Under handIn;
 	if (!FrameIn(fore, upper, foreIn) || !FrameIn(hand, fore, handIn)) {
@@ -210,6 +225,9 @@ bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float sid
 		why = "no solve";
 		return false;
 	}
+	if (!write) {
+		return true;
+	}
 	const ArmTurns turns =
 	    TurnsFor(BoneWorld(BoneParent(upper)).rot, solved.upperRot, foreIn.parentRot, solved.lowerRot);
 	SetBoneLocalTurn(upper, turns.upperLocal);
@@ -232,7 +250,9 @@ float ArmLength(UInt32 upper, UInt32 fore, UInt32 hand) {
 
 // One grip: the held arm raised to meet the hand (a held arm), then the
 // walker's arm onto the point. False when nothing was laid on this frame.
-bool LayOn(const GripEntry& e, SlotBones& b) {
+bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
+	// Asked without a weight yet: as it would lie at full weight.
+	const float weight = write ? e.weight : 1.0f;
 	const UInt32 walker = LookupForm(e.hold.holder);
 	const UInt32 victim = LookupForm(e.hold.victim);
 	const UInt32 walkerRoot = LooksLikeObject(walker) ? Read(walker + kRefNiNodeOffset) : 0;
@@ -259,7 +279,7 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 		LimbSolve held;
 		if (HeldWristPoint(victimShoulder, armLength, walkerShoulder, meet) &&
 		    LayArm(b.victimUpper, b.victimFore, b.victimHand, RightOf(victimRoot), b.victimLeft ? -1.0f : 1.0f, meet,
-		           e.weight, held, why)) {
+		           weight, write, held, why)) {
 			elbow = held.joint;
 			wrist = held.end;
 			wristOut = Length(Sub(wrist, victimShoulder));
@@ -269,12 +289,12 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 		elbow = victimShoulder;
 	}
 	Vec3 point{};
-	if (!GripPointOn(e.hold.kind, elbow, wrist, point)) {
+	if (!GripPointOn(e.hold.kind, elbow, wrist, point, BodyGripShare(b.place))) {
 		return Refused(e, b, "no point on the victim's arm");
 	}
 	LimbSolve mine;
-	if (!LayArm(b.upper, b.fore, b.hand, RightOf(walkerRoot), b.side == WalkerHand::Left ? -1.0f : 1.0f, point, e.weight,
-	            mine, why)) {
+	if (!LayArm(b.upper, b.fore, b.hand, RightOf(walkerRoot), b.side == WalkerHand::Left ? -1.0f : 1.0f, point, weight,
+	            write, mine, why)) {
 		if (b.lastWhy != why && g_lines > 0 && g_log != nullptr) {
 			g_log("Grip: walker %08X's shoulder at %.1f %.1f %.1f, the point at %.1f %.1f %.1f - %.1f units; the "
 			      "victim's shoulder at %.1f %.1f %.1f",
@@ -284,7 +304,7 @@ bool LayOn(const GripEntry& e, SlotBones& b) {
 		return Refused(e, b, why);
 	}
 	b.lastWhy = "";
-	if (!b.reported && e.weight >= 1.0f && g_lines > 0 && g_log != nullptr) {
+	if (write && !b.reported && e.weight >= 1.0f && g_lines > 0 && g_log != nullptr) {
 		--g_lines;
 		b.reported = true;
 		const Vec3 at = BoneWorld(b.hand).pos;
@@ -334,7 +354,7 @@ void __cdecl GripStep() {
 	StepGripTable(g_table, g_holds, g_holdCount, g_dt);
 	g_dt = 0.0f;
 	for (UInt32 i = 0; i < kGripMost; ++i) {
-		const GripEntry& e = g_table.entries[i];
+		GripEntry& e = g_table.entries[i];
 		if (e.hold.holder == 0) {
 			g_bones[i] = SlotBones{};
 			continue;
@@ -344,8 +364,12 @@ void __cdecl GripStep() {
 			g_bones[i] = SlotBones{};
 			g_bones[i].owner = e.serial;
 		}
-		if (e.weight > 0.0f) {
-			++(LayOn(e, g_bones[i]) ? g_cost.laid : g_cost.refused);
+		// With a weight the hand is laid on; without one the frame only asks
+		// whether it could be, and the weight rises from the next frame on.
+		const bool write = e.weight > 0.0f;
+		e.reaches = LayOn(e, g_bones[i], write);
+		if (write) {
+			++(e.reaches ? g_cost.laid : g_cost.refused);
 		}
 	}
 	LARGE_INTEGER end;

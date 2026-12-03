@@ -220,7 +220,33 @@ inline constexpr float kGripBackUnits = 5.0f;
 // arm (the forearm, elbow to wrist) kGripBackUnits back from the wrist - the
 // middle of a forearm shorter than twice that; a body holder's the middle
 // of the upper arm (shoulder to elbow).
-inline bool GripPointOn(GripKind kind, const Vec3& inner, const Vec3& outer, Vec3& out) {
+// Where on an upper arm a body holder's hand goes, as a share from the
+// shoulder: the first hand the middle, a second a quarter down, a third
+// three quarters - two hands on one arm lay on one point and through each
+// other before (run 2026-12-03 11:23: two walkers' wrists at 255.4 -1676.4).
+inline constexpr UInt32 kBodyPlaces = 3;
+
+inline float BodyGripShare(UInt32 place) {
+	constexpr float kShares[kBodyPlaces] = {0.5f, 0.25f, 0.75f};
+	return kShares[place % kBodyPlaces];
+}
+
+// The first place none of the other hands on that arm has (`taken`, `count`
+// of them); all taken: the first again.
+inline UInt32 FreeBodyPlace(const UInt8* taken, UInt32 count) {
+	for (UInt32 place = 0; place < kBodyPlaces; ++place) {
+		bool used = false;
+		for (UInt32 i = 0; i < count; ++i) {
+			used = used || taken[i] == place;
+		}
+		if (!used) {
+			return place;
+		}
+	}
+	return 0;
+}
+
+inline bool GripPointOn(GripKind kind, const Vec3& inner, const Vec3& outer, Vec3& out, float bodyShare = 0.5f) {
 	using namespace grip;
 	if (kind == GripKind::None || !Finite(inner) || !Finite(outer)) {
 		return false;
@@ -230,7 +256,11 @@ inline bool GripPointOn(GripKind kind, const Vec3& inner, const Vec3& outer, Vec
 		return false;
 	}
 	const float length = Length(Sub(outer, inner));
-	if (kind == GripKind::OnBody || length < 2.0f * kGripBackUnits) {
+	if (kind == GripKind::OnBody) {
+		out = Lerp(inner, outer, bodyShare);
+		return true;
+	}
+	if (length < 2.0f * kGripBackUnits) {
 		out = Lerp(inner, outer, 0.5f);
 		return true;
 	}
@@ -481,6 +511,10 @@ struct GripEntry {
 	GripHold hold;
 	float weight = 0.0f;
 	bool held = false;
+	// The frame before showed the hand can be laid on (the engine's side sets
+	// it, each frame). The weight rises only while it does: a grip starts and
+	// comes back from nothing, never at the weight the time alone would give.
+	bool reaches = false;
 	UInt32 serial = 0;
 };
 
@@ -518,6 +552,7 @@ inline void StepGripTable(GripTable& t, const GripHold* holds, UInt32 count, flo
 			// The same walker on another victim or arm: its grip starts anew.
 			mine->hold = h;
 			mine->weight = 0.0f;
+			mine->reaches = false;
 			mine->serial = ++t.serials;
 		} else if (mine == nullptr && free != nullptr) {
 			mine = free;
@@ -534,7 +569,7 @@ inline void StepGripTable(GripTable& t, const GripHold* holds, UInt32 count, flo
 		if (e.hold.holder == 0) {
 			continue;
 		}
-		e.weight = StepGripWeight(e.weight, e.held, dtSeconds);
+		e.weight = StepGripWeight(e.weight, e.held && e.reaches, dtSeconds);
 		if (!e.held && !(e.weight > 0.0f)) {
 			e = GripEntry{};
 			--t.used;

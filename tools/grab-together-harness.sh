@@ -9,6 +9,7 @@
 #
 #   tools/grab-together-harness.sh crowd    four walkers hold the player
 #   tools/grab-together-harness.sh people   a walker grabs a bandit
+#   WALKERS_GRAB_KEYS="HandsOn=0" tools/grab-together-harness.sh people   the same without the hands laid on
 #
 # WALKERS_RUNNER_ARGS: more for the runner, e.g. "--record 2 --clothed".
 set -euo pipefail
@@ -21,6 +22,12 @@ case "${1:-}" in
 	people) keys='Enabled=0\nTestPeopleGrabSeconds=0.5\nChancePercent=100\nStruggleHits=99' ;;
 	*) echo "usage: $0 crowd|people" >&2; exit 2 ;;
 esac
+# WALKERS_GRAB_KEYS: more [Grab] keys for the run, before the scenario's own
+# (the first of a key is the one read) - "HandsOn=0" films the same scene
+# without the hands laid on.
+if [[ -n "${WALKERS_GRAB_KEYS-}" ]]; then
+	keys="$WALKERS_GRAB_KEYS\\n$keys"
+fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp "$ini" "$work/OblivionWalkers.ini"
