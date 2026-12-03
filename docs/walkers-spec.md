@@ -6735,7 +6735,7 @@ the logic; every fix since was written test first.
 - The run's single screenshots (`NN-*-game.png`) show the desktop, not the
   game (the OBVR runner's matter); only the films count.
 
-### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; RUN IN THE GAME 2026-12-03 in the harness: from behind, from the front, four on the player, real hits, the collar rule (batch 4), the ease-out in a tear test (batch 5); the look in the headset open)
+### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; RUN IN THE GAME 2026-12-03 in the harness: from behind, from the front, four on the player, real hits, the collar rule (batch 4), the ease-out in a tear test (batch 5); the VR torso-holder bug FIXED 2026-12-03, harness red and green; the look in the headset open)
 
 **What was.** A walker took an arm: the arm of the side it stood on, else
 the other; only with both arms held did a third and a fourth take "the
@@ -6786,10 +6786,10 @@ its victim reached round for a forearm.
   (`NearerShoulder`), `ReachUnits` as for a body holder before.
 - The message for the flat player whose first holder has the torso names no
   arm: "A walker grabs you! Strike it or mash Block (N)."
-- OBVR: nothing new in the protocol - a torso holder is arm 3 of 'WGRB', as
-  the body's holders were since 4.25. New for OBVR is only that the first
-  holder can be arm 3. **Wrong (found 2026-12-03, see the open bug at the
-  end of 4.27):** 'WGRB' carries no torso holder at all.
+- OBVR: a torso holder is arm 3 of 'WGRB', as the body's holders were since
+  4.25, and the first holder can be arm 3. Until 2026-12-03 'WGRB' carried
+  no torso holder at all; fixed with OBVR's side, see "Bug fixed" at the
+  end of 4.27.
 
 **What changes for the player - Nadi's to weigh:**
 - In first person and VR a walker beside or behind the player no longer
@@ -6989,36 +6989,58 @@ exclusive runs).
   shoulders - not run;
 - the bite: the holder's head goes forward with its hands on the shoulders -
   not looked at frame by frame;
-- the flat player and the headset, as 4.26; in VR whether OBVR shows
-  anything for a first holder on arm 3;
+- the flat player and the headset, as 4.26; in VR how a torso holder
+  feels: the stick locked with no call, the red flash at its bite (the
+  harness shows the lock and the log, not the look);
 - the balance of `TorsoPercent=50` in VR (above);
 - the view rule: how the 60 degrees feel against the headset's picture, and
   the head turned away from the body (the view is the body's heading).
 
-**Open bug (found 2026-12-03, reading the code for Nadi's question whether
-the grab works everywhere; not reported by a player): in VR a torso holder
-does not root the player.**
-- Read: `GrabMessage` (GrabLogic.h) puts only the arms' holders into
-  'WGRB' (`HasForearm`); its comment's "a body holder is never alone, the
-  arms are taken first" stopped being true with this section's torso-first
-  rule. OBVR's `ParseWalkersHolds` (OBVR src/vr/WalkersShake.h) refuses any
-  arm but 1 and 2, so sending arm 3 as it is would drop the whole message.
-  OBVR locks the stick only while 'WGRB' names a holder (`WalkLocked`), and
-  its comment says Walkers' movement flags do not reach OBVR's own walking.
-- Measured: `grab-crowd/20261203-130743-slot4` - Walkers "FF000F92 holds the
-  player's body ... 1 hold" and FF000F95 the body as the second; OBVR's log
-  for the same two messages: "Walkers: 0 holder(s)".
-- Derived, not run: a VR player held at the torso only (one walker from the
-  front with `TorsoPercent=50`, or two torso holders and no arm) walks off
-  with the stick; the holder stays where it stood and, as the player's
-  holders never let go out of reach (4.19, 4.28 is people only), bites on
-  from afar until `TearFreeDistance` (1000 units). Also no red flash at a
-  torso holder's bite ('WGBT' arm 3 refused, known since 4.25).
+**Bug fixed 2026-12-03: in VR a torso holder did not root the player**
+(found reading the code for Nadi's question whether the grab works
+everywhere; not reported by a player).
+- Why (read): `GrabMessage` (GrabLogic.h) put only the arms' holders into
+  'WGRB' (`HasForearm`), because OBVR's `ParseWalkersHolds` (OBVR
+  src/vr/WalkersShake.h) refused any arm but 1 and 2 and would have dropped
+  the whole message. Its comment "a body holder is never alone, the arms are
+  taken first" stopped being true with this section's torso-first rule.
+  OBVR locks the stick only while 'WGRB' names a holder (`WalkLocked`);
+  Walkers' movement flags do not reach OBVR's own walking.
+- First seen (measured): `grab-crowd/20261203-130743-slot4` - Walkers
+  "FF000F92 holds the player's body ... 1 hold", OBVR "Walkers: 0
+  holder(s)".
+- Red (measured): `harness/grab-torso.txt` through
+  `tools/grab-together-harness.sh torso` - one walker takes the torso, the
+  stick is pulled back for 2 s. `grab-torso/20261203-182212-slot2`, FAIL,
+  with the game's OBVR (main 0233be8e, sha256 b245f158) and Walkers main
+  800815f (the DLL's md5 9efbb858, as in the game). OBVR read "Walkers: 0
+  holder(s)" and refused each of the 16 bites ("a 'WGBT' message of 16
+  bytes refused"). With the stick pulled the player walked 105 units in a
+  second while Walkers called them rooted; the holder stayed 150 units away
+  and bit on from there.
+- The fix, both sides. OBVR (9f7289c5) takes arm 3 and up to four holders,
+  so `WalkLocked` counts them; a torso holder gets no shake call, no
+  strokes and no jolt, and its bite flashes red. OBVR's hello 'WGVR' got a
+  second word, bit 0 = it takes torso holders. Walkers (82ae806) reads it
+  (`ObvrTakesBodyOf`) and only then puts torso holders into 'WGRB'
+  (`GrabMessage(..., bodyToo)`). An older OBVR sends one word and still
+  gets the arms only; an older Walkers reads the hello's first word only.
+- Green (measured): the same scenario with both builds (OBVR sha256
+  b309a73b, Walkers 144baa0f), `grab-torso/20261203-182838-slot2`, PASS.
+  Walkers "OBVR says the player plays in VR ...; it takes the torso's
+  holders"; OBVR "Walkers: 1 holder(s) - left arm 00000000, right arm
+  00000000, body FF000F8A" and "held - the stick does not walk" at the pull;
+  Walkers "the player rooted moved 0 units" each second through the pull,
+  the holder 46 units away; OBVR "a bite at the torso - N of 8" for each of
+  the 19 bites. One later line read 9 units: the second before a re-grab,
+  after the script had ended and with the stick at rest; what moved the
+  player then was not looked into. The films of both runs (the walker
+  close in green, gone off in red) are on 4.27's page.
+- Tests: GrabLogicTest "To OBVR: the torso's holders" (3 checks red with
+  the old message rule, green after); OBVR's walkers_shake_test (8 checks
+  red with the old parsers, green after).
 - Not affected: the flat player (rooted by the movement flags), people.
-- Next: a harness run in VR with `TestGrabTorso=1` and the stick held
-  forward (the red run), then both sides - OBVR takes arm 3 (locks the
-  stick, no shake sign for it, the flash at its bite), Walkers sends it only
-  to an OBVR that says it takes it, so an older OBVR keeps the arm holders.
+- Still open: the headset (above).
 
 ### 4.28 Out of reach: a person's holder lets go (Nadi, 2026-12-03, asked whether a walker torn off a person should let go once its hands have not got there for half a second: "ja"; BUILT 2026-12-03, unit tests PASS, RUN IN THE GAME 2026-12-03 in the tear test; the headset open)
 
