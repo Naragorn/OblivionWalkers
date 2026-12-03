@@ -85,6 +85,28 @@ void TestGrab() {
 	Check(walkers::ArmFor(g, Arm::Right, 2) == Arm::None && walkers::ArmFor(GrabState{}, Arm::None, 4) == Arm::Right,
 	      "no free arm and no room for more: none; no side known: the right");
 	Check(walkers::ArmFor(g, Arm::Right, 4) == Arm::Body, "both arms held, room for more: the body");
+
+	// 4.27: a walker that goes for the torso first.
+	GrabState t;
+	Check(walkers::ArmFor(t, Arm::Right, 4, true) == Arm::Body, "nobody holds, the torso first: the body");
+	Check(walkers::TryGrab(t, s, 0xFF000A11, Arm::Right, 0, &arm, false, true) == GrabRefusal::None && arm == Arm::Body &&
+	          t.count == 1,
+	      "the first holder may be the torso's");
+	Check(walkers::ArmFor(t, Arm::Left, 4, true) == Arm::Body, "one on the torso: room for a second there");
+	walkers::TryGrab(t, s, 0xFF000A12, Arm::Left, 0, &arm, false, true);
+	Check(arm == Arm::Body && walkers::BodyHolders(t) == 2, "two on the torso");
+	Check(walkers::ArmFor(t, Arm::Left, 4, true) == Arm::Left && walkers::ArmFor(t, Arm::None, 4, true) == Arm::Right,
+	      "two on the torso already: a third that wants it takes the arm of its side");
+	Check(walkers::ArmFor(t, Arm::Left, 2, true) == Arm::None, "no room for more: none, the torso first or not");
+	walkers::TryGrab(t, s, 0xFF000A13, Arm::Left, 0, &arm, false, true);
+	walkers::TryGrab(t, s, 0xFF000A14, Arm::Left, 0, &arm, false, true);
+	Check(arm == Arm::Right && t.count == 4, "the fourth: the arm left over");
+	GrabState one;
+	walkers::TryGrab(one, s, 0xFF000A15, Arm::Right, 0, &arm);
+	Check(walkers::ArmFor(one, Arm::Right, 4, true) == Arm::Body && walkers::ArmFor(one, Arm::Right, 4) == Arm::Left,
+	      "an arm held: the torso first takes the body, an arm-taker the other arm as before");
+	Check(walkers::BodyHolders(GrabState{}) == 0 && walkers::BodyHolders(one) == 0 && walkers::kTorsoMostHolders == 2,
+	      "the torso's holders counted; two at most");
 }
 
 void TestHold() {
@@ -544,6 +566,14 @@ void TestTexts() {
 	Check(walkers::GrabText(walkers::GrabSay::Grabbed, Arm::Left, 0, 6, s, text, sizeof(text)) &&
 	          std::strcmp(text, "A walker grabs your left arm! Strike it or mash Block (6).") == 0,
 	      "the first holder: which arm, and how to get free");
+	Check(walkers::GrabText(walkers::GrabSay::Grabbed, Arm::Body, 0, 6, s, text, sizeof(text)) &&
+	          std::strcmp(text, "A walker grabs you! Strike it or mash Block (6).") == 0,
+	      "the first holder on the torso (4.27): no arm named");
+	GrabSettings blows = s;
+	blows.strugglePresses = 0;
+	Check(walkers::GrabText(walkers::GrabSay::Grabbed, Arm::Body, 0, 6, blows, text, sizeof(text)) &&
+	          std::strcmp(text, "A walker grabs you! Strike it to break free.") == 0,
+	      "on the torso, no presses: blows only");
 	Check(walkers::GrabText(walkers::GrabSay::Rooted, Arm::Right, 0, 6, s, text, sizeof(text)) &&
 	          std::strcmp(text, "Two walkers hold you - you cannot move!") == 0,
 	      "the second: rooted");

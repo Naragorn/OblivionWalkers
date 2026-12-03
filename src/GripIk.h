@@ -25,8 +25,9 @@ void SetGripHolds(const GripHold* holds, UInt32 count, float dt);
 
 // For the hit that grabs: how far the walker's nearer shoulder is from what
 // its hand would go to - the victim's shoulder of the arm held (the arm
-// comes to meet it, HoldReachUnits) or the point on the upper arm - and that
-// place on the ground, for a lunge. `known` false: a bone did not read.
+// comes to meet it, HoldReachUnits) or, for a torso holder, the shoulder
+// nearer it (4.27) - and that place on the ground, for a lunge. `known`
+// false: a bone did not read.
 struct GripReach {
 	bool known = false;
 	float distance = 0.0f;

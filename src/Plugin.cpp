@@ -541,6 +541,10 @@ bool ReadSettings(walkers::Settings* settings) {
 	rise.grab.testGrabHolders = testHolders < 1 ? 1u : (testHolders > 4 ? 4u : static_cast<UInt32>(testHolders));
 	rise.grab.testPeopleGrabSeconds = IniFloat("Grab", "TestPeopleGrabSeconds", 0.0f, path);
 	rise.grab.handsOn = IniInt("Grab", "HandsOn", 1, path) != 0;
+	const int torso = IniInt("Grab", "TorsoPercent", 50, path);
+	rise.grab.torsoPercent = torso < 0 ? 0u : (torso > 100 ? 100u : static_cast<UInt32>(torso));
+	rise.grab.testGrabTorso = IniInt("Grab", "TestGrabTorso", 0, path) != 0;
+	rise.grab.testPersonDegrees = IniFloat("Grab", "TestPersonDegrees", 90.0f, path);
 	const int shock = IniInt("Grab", "ShockSound", 1, path);
 	rise.grab.shockSound = shock < 0 ? 0u : (shock > 3 ? 3u : static_cast<UInt32>(shock));
 	const int presses = IniInt("Grab", "StrugglePresses", 4, path);

@@ -65,6 +65,16 @@ struct GrabSettings {
 	// holds, and a held arm raised to meet it (GripIkLogic.h). Off: the hold
 	// idle's arms as before, and the world render's call is left alone.
 	bool handsOn = true;
+	// 4.27: a walker standing before its victim goes for the torso - both
+	// hands on the shoulders - instead of an arm this often, of 100; one
+	// behind it always does. 0: the torso only when the arms are taken, as
+	// before. Test switches (INI only): the test grab's first walker takes
+	// the torso; where the people's test stands its walker, in degrees
+	// clockwise off the line from the player through the person (0 behind
+	// the person, 90 beside, 180 before).
+	UInt32 torsoPercent = 50;
+	bool testGrabTorso = false;
+	float testPersonDegrees = 90.0f;
 	// Flat (Nadi, 2026-10-28, "go A + B"): mashing the Block key wrenches the
 	// longest holder off - none more than StruggleGapSeconds apart, each
 	// costing StruggleFatigue; how many, StrugglePressesNeeded (0: off).
@@ -370,12 +380,28 @@ inline bool ArmHeld(const GrabState& g, Arm arm) {
 	return false;
 }
 
+// The holders of the body (4.27: of the torso, both hands on the shoulders).
+inline constexpr UInt32 kTorsoMostHolders = 2;
+
+inline UInt32 BodyHolders(const GrabState& g) {
+	UInt32 n = 0;
+	for (UInt32 i = 0; i < g.count; ++i) {
+		n += g.holders[i].arm == Arm::Body ? 1u : 0u;
+	}
+	return n;
+}
+
 // The arm a walker on `side` takes when at most `most` may hold: its own side
 // if free, else the other, else the body while there is room; else none. No
-// side known: the right first.
-inline Arm ArmFor(const GrabState& g, Arm side, UInt32 most) {
+// side known: the right first. `torsoFirst` (4.27, TorsoGripLogic.h
+// TorsoFirst - a walker behind its victim, or before it by TorsoPercent):
+// the body before any arm, while fewer than kTorsoMostHolders have it.
+inline Arm ArmFor(const GrabState& g, Arm side, UInt32 most, bool torsoFirst = false) {
 	if (g.count >= most) {
 		return Arm::None;
+	}
+	if (torsoFirst && BodyHolders(g) < kTorsoMostHolders) {
+		return Arm::Body;
 	}
 	const Arm first = side == Arm::Left || side == Arm::Right ? side : Arm::Right;
 	const Arm other = first == Arm::Right ? Arm::Left : Arm::Right;
@@ -390,7 +416,7 @@ enum class GrabRefusal : UInt8 { None, NoWalker, Off, AlreadyHolding, Full, NotR
 // A walker's landed hit on the player, or on a person (`person`, 4.25);
 // `roll` 0..99. None: it holds `*armOut`.
 inline GrabRefusal TryGrab(GrabState& g, const GrabSettings& s, UInt32 refId, Arm side, UInt32 roll, Arm* armOut,
-                           bool person = false) {
+                           bool person = false, bool torsoFirst = false) {
 	if (refId == 0) {
 		return GrabRefusal::NoWalker;
 	}
@@ -400,7 +426,7 @@ inline GrabRefusal TryGrab(GrabState& g, const GrabSettings& s, UInt32 refId, Ar
 	if (Holds(g, refId)) {
 		return GrabRefusal::AlreadyHolding;
 	}
-	const Arm arm = ArmFor(g, side, MaxHoldersOf(s));
+	const Arm arm = ArmFor(g, side, MaxHoldersOf(s), torsoFirst);
 	if (arm == Arm::None) {
 		return GrabRefusal::Full;
 	}
@@ -795,6 +821,15 @@ inline bool GrabText(GrabSay say, Arm arm, UInt32 bite, UInt32 needed, const Gra
 	}
 	switch (say) {
 		case GrabSay::Grabbed:
+			if (arm == Arm::Body) {
+				// 4.27: the first holder may have the torso - no arm to name.
+				if (s.strugglePresses > 0 && needed > 0) {
+					std::snprintf(out, capacity, "A walker grabs you! Strike it or mash Block (%u).", needed);
+				} else {
+					std::snprintf(out, capacity, "A walker grabs you! Strike it to break free.");
+				}
+				return true;
+			}
 			if (s.strugglePresses > 0 && needed > 0) {
 				std::snprintf(out, capacity, "A walker grabs your %s arm! Strike it or mash Block (%u).",
 				              arm == Arm::Left ? "left" : "right", needed);

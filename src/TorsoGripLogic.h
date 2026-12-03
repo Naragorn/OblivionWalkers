@@ -1,0 +1,197 @@
+#pragma once
+
+// A walker's two hands on a torso (docs/walkers-spec.md 4.27; Nadi,
+// 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme
+// sondern auch torsos grabben"). Before, a holder of the body (4.25's third
+// and fourth) laid one hand on an upper arm, and no walker went for the
+// body while an arm was free. Now a walker that comes from behind, and by
+// [Grab] TorsoPercent one that comes from the front, takes the torso: both
+// hands on the shoulders, each to the shoulder on its own side so no arm
+// crosses the other. One that stands beside its victim and finds the arm
+// taken lays one hand on the near shoulder and the other on that upper arm.
+//
+// The plan (which hand goes where) is made once, when the hold's bones are
+// looked up, and kept: made anew every frame, a holder near the line
+// between "beside" and "before" would swap its hands' places from one frame
+// to the next.
+//
+// Pure: plain values in, plain values out (tests/TorsoGripLogicTest.cpp).
+// None of the units below are measured; they were looked at in the
+// harness's films.
+
+#include "GripIkLogic.h"
+
+namespace walkers {
+
+// ---------------------------------------------- Where a walker stands
+//
+// Before its victim within kStandFrontDegrees of the victim's forward,
+// behind it within kStandBehindDegrees of its back, else beside it.
+enum class Stand : UInt8 { Side = 0, Front = 1, Behind = 2 };
+
+inline constexpr float kStandFrontDegrees = 45.0f;
+inline constexpr float kStandBehindDegrees = 60.0f;
+
+// `headingRadians` the victim's heading (Oblivion's z angle: 0 looks along
+// +y, its right is +x), dx and dy the walker's place minus the victim's.
+// On one spot, or a value that is not a number: beside it - an arm, as
+// before 4.27.
+inline Stand StandOf(float headingRadians, float dx, float dy) {
+	if (!grip::Finite(headingRadians) || !grip::Finite(dx) || !grip::Finite(dy) || !(dx * dx + dy * dy >= 1.0f)) {
+		return Stand::Side;
+	}
+	const float s = std::sin(headingRadians);
+	const float c = std::cos(headingRadians);
+	const float along = dx * s + dy * c;
+	const float across = dx * c - dy * s;
+	const float degrees = std::atan2(std::fabs(across), along) * 57.29578f;
+	if (degrees <= kStandFrontDegrees) {
+		return Stand::Front;
+	}
+	return degrees >= 180.0f - kStandBehindDegrees ? Stand::Behind : Stand::Side;
+}
+
+inline const char* StandName(Stand stand) {
+	return stand == Stand::Front ? "before" : (stand == Stand::Behind ? "behind" : "beside");
+}
+
+// Whether a walker goes for the torso before an arm: from behind always,
+// from the front by [Grab] TorsoPercent (`roll` 0..99), from the side never.
+// TorsoPercent 0: never by choice - the torso only when the arms are taken,
+// as before 4.27.
+inline bool TorsoFirst(Stand stand, UInt32 torsoPercent, UInt32 roll) {
+	if (torsoPercent == 0 || stand == Stand::Side) {
+		return false;
+	}
+	return stand == Stand::Behind || roll < torsoPercent;
+}
+
+// ---------------------------------------------- Which hand goes where
+
+// The victim's shoulder joints (its upper arm bones) and elbows (its
+// forearm bones), world.
+struct TorsoShape {
+	Vec3 leftShoulder{0.0f, 0.0f, 0.0f};
+	Vec3 rightShoulder{0.0f, 0.0f, 0.0f};
+	Vec3 leftElbow{0.0f, 0.0f, 0.0f};
+	Vec3 rightElbow{0.0f, 0.0f, 0.0f};
+};
+
+enum class TorsoTarget : UInt8 { None = 0, LeftShoulder = 1, RightShoulder = 2, UpperArm = 3 };
+
+inline const char* TorsoTargetName(TorsoTarget target) {
+	switch (target) {
+		case TorsoTarget::LeftShoulder: return "the left shoulder";
+		case TorsoTarget::RightShoulder: return "the right shoulder";
+		case TorsoTarget::UpperArm: return "the upper arm";
+		default: return "nothing";
+	}
+}
+
+struct TorsoPlan {
+	bool use = false;
+	bool beside = false;    // one shoulder and that side's upper arm
+	bool nearLeft = false;  // beside: the victim's left side
+	TorsoTarget left = TorsoTarget::None;   // the holder's left hand's
+	TorsoTarget right = TorsoTarget::None;  // its right hand's
+};
+
+// A holder is beside its victim when one shoulder is nearer it than the
+// other by more than this share of the shoulders' width - about 53 degrees
+// off the victim's forward or back, so every walker StandOf calls before or
+// behind takes both shoulders.
+inline constexpr float kTorsoBesideShare = 0.8f;
+
+inline bool Finite(const TorsoShape& v) {
+	return grip::Finite(v.leftShoulder) && grip::Finite(v.rightShoulder) && grip::Finite(v.leftElbow) &&
+	       grip::Finite(v.rightElbow);
+}
+
+// The plan for a holder with the arms it has (`hasLeft`, `hasRight`; its
+// shoulder joints, world): before or behind its victim both shoulders,
+// beside it the near shoulder and the near upper arm; the hands take them
+// the way their two ways together are shortest, the left hand the first on
+// a tie. One arm: the nearer of the two. No arm, shoulders on one spot or a
+// value that is not a number: no plan.
+inline TorsoPlan PlanTorso(const TorsoShape& v, bool hasLeft, const Vec3& holderLeft, bool hasRight,
+                           const Vec3& holderRight) {
+	using namespace grip;
+	TorsoPlan plan;
+	if (!Finite(v) || (!hasLeft && !hasRight) || (hasLeft && !Finite(holderLeft)) ||
+	    (hasRight && !Finite(holderRight))) {
+		return plan;
+	}
+	const float width = Length(Sub(v.rightShoulder, v.leftShoulder));
+	if (!(width > 1.0f)) {
+		return plan;
+	}
+	const Vec3 mid = hasLeft && hasRight ? Lerp(holderLeft, holderRight, 0.5f) : (hasLeft ? holderLeft : holderRight);
+	const float toLeft = Length(Sub(mid, v.leftShoulder));
+	const float toRight = Length(Sub(mid, v.rightShoulder));
+	plan.use = true;
+	plan.beside = std::fabs(toLeft - toRight) > width * kTorsoBesideShare;
+	plan.nearLeft = toLeft <= toRight;
+	const TorsoTarget first = plan.beside ? (plan.nearLeft ? TorsoTarget::LeftShoulder : TorsoTarget::RightShoulder)
+	                                      : TorsoTarget::LeftShoulder;
+	const TorsoTarget second = plan.beside ? TorsoTarget::UpperArm : TorsoTarget::RightShoulder;
+	const Vec3 firstAt = first == TorsoTarget::LeftShoulder ? v.leftShoulder : v.rightShoulder;
+	const Vec3 secondAt = !plan.beside ? v.rightShoulder
+	                                   : (plan.nearLeft ? Lerp(v.leftShoulder, v.leftElbow, 0.5f)
+	                                                    : Lerp(v.rightShoulder, v.rightElbow, 0.5f));
+	if (hasLeft && hasRight) {
+		const float straight = Length(Sub(holderLeft, firstAt)) + Length(Sub(holderRight, secondAt));
+		const float swapped = Length(Sub(holderLeft, secondAt)) + Length(Sub(holderRight, firstAt));
+		plan.left = straight <= swapped ? first : second;
+		plan.right = straight <= swapped ? second : first;
+		return plan;
+	}
+	const TorsoTarget one = Length(Sub(mid, firstAt)) <= Length(Sub(mid, secondAt)) ? first : second;
+	(hasLeft ? plan.left : plan.right) = one;
+	return plan;
+}
+
+// ---------------------------------------------- Where each wrist is laid
+
+// A hand lies on top of a shoulder: the point this far over the joint (the
+// upper arm bone sits inside the shoulder), and the wrist this far back
+// from it towards the holder's own shoulder, so the palm and not the wrist
+// comes to lie on it.
+inline constexpr float kShoulderUpUnits = 4.0f;
+inline constexpr float kTorsoBackUnits = 4.0f;
+
+// The wrist's place for `target`, world: a shoulder as above; the upper arm
+// of the plan's side at `armShare` from the shoulder (BodyGripShare, two
+// hands on one arm take places of their own). False for no target or a
+// value that is not a number.
+inline bool TorsoPointFor(TorsoTarget target, bool nearLeft, const TorsoShape& v, const Vec3& holderShoulder,
+                          float armShare, Vec3& out) {
+	using namespace grip;
+	if (target == TorsoTarget::None || !Finite(holderShoulder)) {
+		return false;
+	}
+	if (target == TorsoTarget::UpperArm) {
+		return GripPointOn(GripKind::OnBody, nearLeft ? v.leftShoulder : v.rightShoulder,
+		                   nearLeft ? v.leftElbow : v.rightElbow, out, armShare);
+	}
+	Vec3 top = target == TorsoTarget::LeftShoulder ? v.leftShoulder : v.rightShoulder;
+	if (!Finite(top)) {
+		return false;
+	}
+	top.z += kShoulderUpUnits;
+	Vec3 back{};
+	out = Unit(Sub(holderShoulder, top), back) ? Add(top, Scale(back, kTorsoBackUnits)) : top;
+	return true;
+}
+
+// The shoulder nearer `from`, the left on a tie: what a torso holder's reach
+// at the hit is taken to. False for a value that is not a number.
+inline bool NearerShoulder(const TorsoShape& v, const Vec3& from, Vec3& out) {
+	using namespace grip;
+	if (!Finite(v.leftShoulder) || !Finite(v.rightShoulder) || !Finite(from)) {
+		return false;
+	}
+	out = Length(Sub(from, v.leftShoulder)) <= Length(Sub(from, v.rightShoulder)) ? v.leftShoulder : v.rightShoulder;
+	return true;
+}
+
+}  // namespace walkers

@@ -2,6 +2,7 @@
 
 #include "Engine.h"
 #include "Pose.h"
+#include "TorsoGripLogic.h"
 
 #include <windows.h>
 
@@ -33,6 +34,18 @@ UInt32 g_lines = 60;  // the log's lines, a session's
 // side taken, what was logged, and - while `resolved` - the two skeletons'
 // bones, looked up again when a reference's 3D is another or a bone no
 // longer hangs where it did.
+// A torso holder's part (4.27): its two arms (0 its left, 1 its right; 0
+// where it has none), the victim's shoulders and elbows, and which hand
+// goes where - planned once, kept for the hold.
+struct TorsoSlot {
+	UInt32 upper[2] = {0, 0};
+	UInt32 fore[2] = {0, 0};
+	UInt32 hand[2] = {0, 0};
+	UInt32 shoulder[2] = {0, 0};
+	UInt32 elbow[2] = {0, 0};
+	TorsoPlan plan;
+};
+
 struct SlotBones {
 	UInt32 owner = 0;
 	bool resolved = false;
@@ -48,7 +61,8 @@ struct SlotBones {
 	bool victimLeft = false;
 	bool sided = false;
 	bool reported = false;
-	UInt8 place = 0;  // a body holder's place on the upper arm (BodyGripShare)
+	UInt8 place = 0;  // a torso holder's place on the upper arm (BodyGripShare)
+	TorsoSlot torso;
 	const char* lastWhy = "";
 };
 SlotBones g_bones[kGripMost];
@@ -107,7 +121,7 @@ Arm StandsOn(UInt32 walker, UInt32 victim) {
 	              FloatAt(walker + kRefPositionOffset + 4) - FloatAt(victim + kRefPositionOffset + 4));
 }
 
-// The slot's bones looked up: the victim's arm, then the walker's hand
+// A held arm's slot looked up: the victim's arm, then the walker's hand
 // nearer that arm's shoulder (kept once chosen).
 bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UInt32 walkerRoot, UInt32 victimRoot) {
 	if (!b.sided) {
@@ -138,19 +152,6 @@ bool Resolve(const GripEntry& e, SlotBones& b, UInt32 walker, UInt32 victim, UIn
 	}
 	if (BoneParent(mine.upper) == 0 || BoneParent(held.upper) == 0) {
 		return Refused(e, b, "an upper arm without a parent");
-	}
-	if (e.hold.kind == GripKind::OnBody) {
-		// The first place no other hand on this arm has.
-		UInt8 taken[kGripMost];
-		UInt32 count = 0;
-		for (UInt32 i = 0; i < kGripMost; ++i) {
-			const SlotBones& other = g_bones[i];
-			if (&other != &b && other.resolved && other.victimUpper == held.upper &&
-			    g_table.entries[i].hold.kind == GripKind::OnBody) {
-				taken[count++] = other.place;
-			}
-		}
-		b.place = static_cast<UInt8>(FreeBodyPlace(taken, count));
 	}
 	b.resolved = true;
 	b.walkerRoot = walkerRoot;
@@ -191,24 +192,26 @@ bool FrameIn(UInt32 node, UInt32 ancestor, Under& out) {
 	return true;
 }
 
-// One arm solved and written by its two turns, the hand keeping its own
-// pose under the forearm; the engine's update carries it to what hangs on
-// it. `write` false: only whether it can be laid on (and where it would
-// end), nothing written. The bones' lengths come from the locals (GripIkLogic.h, "An arm is
-// written by its two turns alone"). `length`: the arm's, shoulder to wrist.
-bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
-            bool write, LimbSolve& solved, const char*& why) {
+// One arm solved onto a point, nothing written: the bones' lengths from the
+// locals (GripIkLogic.h, "An arm is written by its two turns alone"), the
+// hand keeping its own pose under the forearm.
+struct ArmSolve {
+	LimbSolve limb;
 	Under foreIn;
+};
+
+bool SolveArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
+              ArmSolve& out, const char*& why) {
 	Under handIn;
-	if (!FrameIn(fore, upper, foreIn) || !FrameIn(hand, fore, handIn)) {
+	if (!FrameIn(fore, upper, out.foreIn) || !FrameIn(hand, fore, handIn)) {
 		why = "the arm's bones do not hang under one another";
 		return false;
 	}
 	const BoneFrame upperWorld = BoneWorld(upper);
 	GripInput in;
 	in.shoulder = upperWorld.pos;
-	in.upperLength = BoneLength(foreIn.node.pos, upperWorld.scale);
-	in.foreLength = BoneLength(handIn.node.pos, upperWorld.scale * foreIn.node.scale);
+	in.upperLength = BoneLength(out.foreIn.node.pos, upperWorld.scale);
+	in.foreLength = BoneLength(handIn.node.pos, upperWorld.scale * out.foreIn.node.scale);
 	in.bodyRight = right;
 	in.side = side;
 	in.grip = point;
@@ -220,19 +223,36 @@ bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float sid
 		why = plan.why;
 		return false;
 	}
-	solved = SolveLimb(plan.limb);
-	if (!solved.valid) {
+	out.limb = SolveLimb(plan.limb);
+	if (!out.limb.valid) {
 		why = "no solve";
 		return false;
 	}
-	if (!write) {
-		return true;
-	}
+	return true;
+}
+
+// A solved arm written by its two turns; the engine's update carries it to
+// what hangs on it.
+void WriteArm(UInt32 upper, UInt32 fore, const ArmSolve& solved) {
 	const ArmTurns turns =
-	    TurnsFor(BoneWorld(BoneParent(upper)).rot, solved.upperRot, foreIn.parentRot, solved.lowerRot);
+	    TurnsFor(BoneWorld(BoneParent(upper)).rot, solved.limb.upperRot, solved.foreIn.parentRot, solved.limb.lowerRot);
 	SetBoneLocalTurn(upper, turns.upperLocal);
 	SetBoneLocalTurn(fore, turns.foreLocal);
 	UpdateNode(upper);
+}
+
+// One arm solved and, with `write`, written. `write` false: only whether it
+// can be laid on (and where it would end).
+bool LayArm(UInt32 upper, UInt32 fore, UInt32 hand, const Vec3& right, float side, const Vec3& point, float weight,
+            bool write, LimbSolve& solved, const char*& why) {
+	ArmSolve arm;
+	if (!SolveArm(upper, fore, hand, right, side, point, weight, arm, why)) {
+		return false;
+	}
+	solved = arm.limb;
+	if (write) {
+		WriteArm(upper, fore, arm);
+	}
 	return true;
 }
 
@@ -248,8 +268,136 @@ float ArmLength(UInt32 upper, UInt32 fore, UInt32 hand) {
 	return BoneLength(foreIn.node.pos, scale) + BoneLength(handIn.node.pos, scale * foreIn.node.scale);
 }
 
-// One grip: the held arm raised to meet the hand (a held arm), then the
-// walker's arm onto the point. False when nothing was laid on this frame.
+// ------------------------------------------------------------ The torso
+
+TorsoShape ShapeOf(const TorsoSlot& t) {
+	TorsoShape v;
+	v.leftShoulder = BoneWorld(t.shoulder[0]).pos;
+	v.rightShoulder = BoneWorld(t.shoulder[1]).pos;
+	v.leftElbow = BoneWorld(t.elbow[0]).pos;
+	v.rightElbow = BoneWorld(t.elbow[1]).pos;
+	return v;
+}
+
+// The slot's bones still hang as they were looked up.
+bool TorsoHangs(const TorsoSlot& t) {
+	for (UInt32 i = 0; i < 2; ++i) {
+		if (!ForeUnder(t.elbow[i], t.shoulder[i]) ||
+		    (t.upper[i] != 0 && (!ForeUnder(t.fore[i], t.upper[i]) || !ForeUnder(t.hand[i], t.fore[i])))) {
+			return false;
+		}
+	}
+	return t.plan.use;
+}
+
+// A torso holder's slot looked up: the victim's shoulders and elbows, the
+// holder's arms, and the plan - which hand goes where, kept for the hold.
+bool ResolveTorso(const GripEntry& e, SlotBones& b, UInt32 walkerRoot, UInt32 victimRoot) {
+	TorsoSlot t;
+	bool has[2] = {false, false};
+	for (UInt32 i = 0; i < 2; ++i) {
+		const ArmNodes theirs = ArmOf(victimRoot, i == 0);
+		if (theirs.upper == 0 || theirs.fore == 0 || !ForeUnder(theirs.fore, theirs.upper)) {
+			return Refused(e, b, "the victim's shoulders not found, or a forearm does not hang under its upper arm");
+		}
+		t.shoulder[i] = theirs.upper;
+		t.elbow[i] = theirs.fore;
+		const ArmNodes mine = ArmOf(walkerRoot, i == 0);
+		has[i] = mine.found() && BoneParent(mine.upper) != 0;
+		if (has[i]) {
+			t.upper[i] = mine.upper;
+			t.fore[i] = mine.fore;
+			t.hand[i] = mine.hand;
+		}
+	}
+	if (!has[0] && !has[1]) {
+		return Refused(e, b, "the walker has no Bip01 arm to hold with");
+	}
+	const Vec3 none{0.0f, 0.0f, 0.0f};
+	t.plan = PlanTorso(ShapeOf(t), has[0], has[0] ? BoneWorld(t.upper[0]).pos : none, has[1],
+	                   has[1] ? BoneWorld(t.upper[1]).pos : none);
+	if (!t.plan.use) {
+		return Refused(e, b, "the victim's shoulders do not read");
+	}
+	b.place = 0;
+	if (t.plan.beside) {
+		// The first place on that upper arm no other torso holder's hand has.
+		UInt8 taken[kGripMost];
+		UInt32 count = 0;
+		for (UInt32 i = 0; i < kGripMost; ++i) {
+			const SlotBones& other = g_bones[i];
+			if (&other != &b && other.resolved && other.victimRoot == victimRoot && other.torso.plan.use &&
+			    other.torso.plan.beside && other.torso.plan.nearLeft == t.plan.nearLeft) {
+				taken[count++] = other.place;
+			}
+		}
+		b.place = static_cast<UInt8>(FreeBodyPlace(taken, count));
+	}
+	b.torso = t;
+	b.resolved = true;
+	b.walkerRoot = walkerRoot;
+	b.victimRoot = victimRoot;
+	return true;
+}
+
+// A torso holder's hands laid on: both solved first, written only when
+// both can be - one hand never comes in alone and the other late.
+bool LayTorso(const GripEntry& e, SlotBones& b, bool write, float weight, UInt32 walkerRoot, UInt32 victimRoot) {
+	b.resolved = b.resolved && b.walkerRoot == walkerRoot && b.victimRoot == victimRoot && TorsoHangs(b.torso);
+	if (!b.resolved && !ResolveTorso(e, b, walkerRoot, victimRoot)) {
+		return false;
+	}
+	const TorsoSlot& t = b.torso;
+	const TorsoShape shape = ShapeOf(t);
+	const Vec3 right = RightOf(walkerRoot);
+	ArmSolve solved[2];
+	Vec3 points[2] = {};
+	const char* why = "";
+	for (UInt32 i = 0; i < 2; ++i) {
+		const TorsoTarget target = i == 0 ? t.plan.left : t.plan.right;
+		if (target == TorsoTarget::None) {
+			continue;
+		}
+		const Vec3 shoulder = BoneWorld(t.upper[i]).pos;
+		if (!TorsoPointFor(target, t.plan.nearLeft, shape, shoulder, BodyGripShare(b.place), points[i])) {
+			return Refused(e, b, "no point on the victim's torso");
+		}
+		if (!SolveArm(t.upper[i], t.fore[i], t.hand[i], right, i == 0 ? -1.0f : 1.0f, points[i], weight, solved[i], why)) {
+			if (b.lastWhy != why && g_lines > 0 && g_log != nullptr) {
+				g_log("Grip: walker %08X's %s shoulder at %.1f %.1f %.1f, %s at %.1f %.1f %.1f - %.1f units",
+				      e.hold.holder, i == 0 ? "left" : "right", shoulder.x, shoulder.y, shoulder.z,
+				      TorsoTargetName(target), points[i].x, points[i].y, points[i].z, Length(Sub(points[i], shoulder)));
+			}
+			return Refused(e, b, why);
+		}
+	}
+	b.lastWhy = "";
+	if (!write) {
+		return true;
+	}
+	for (UInt32 i = 0; i < 2; ++i) {
+		if ((i == 0 ? t.plan.left : t.plan.right) != TorsoTarget::None) {
+			WriteArm(t.upper[i], t.fore[i], solved[i]);
+		}
+	}
+	if (!b.reported && e.weight >= 1.0f && g_lines > 0 && g_log != nullptr) {
+		--g_lines;
+		b.reported = true;
+		g_log("Grip: walker %08X's hands on %08X's torso (%s it) - the left on %s (%s, %.1f short), the right on %s "
+		      "(%s, %.1f short); the shoulders %.1f apart",
+		      e.hold.holder, e.hold.victim, t.plan.beside ? "beside" : "before or behind", TorsoTargetName(t.plan.left),
+		      t.plan.left == TorsoTarget::None ? "no hand" : (solved[0].limb.reached ? "reached" : "not reached"),
+		      t.plan.left == TorsoTarget::None ? 0.0f : solved[0].limb.shortUnits, TorsoTargetName(t.plan.right),
+		      t.plan.right == TorsoTarget::None ? "no hand" : (solved[1].limb.reached ? "reached" : "not reached"),
+		      t.plan.right == TorsoTarget::None ? 0.0f : solved[1].limb.shortUnits,
+		      Length(Sub(shape.leftShoulder, shape.rightShoulder)));
+	}
+	return true;
+}
+
+// One grip: a torso holder's two hands (LayTorso), or the held arm raised
+// to meet the hand and the walker's arm onto it. False when nothing was
+// laid on this frame.
 bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 	// Asked without a weight yet: as it would lie at full weight.
 	const float weight = write ? e.weight : 1.0f;
@@ -260,6 +408,9 @@ bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 	if (!LooksLikeObject(walkerRoot) || !LooksLikeObject(victimRoot)) {
 		b.resolved = false;
 		return Refused(e, b, "the walker or its victim has no 3D");
+	}
+	if (e.hold.kind == GripKind::OnBody) {
+		return LayTorso(e, b, write, weight, walkerRoot, victimRoot);
 	}
 	b.resolved = b.resolved && b.walkerRoot == walkerRoot && b.victimRoot == victimRoot &&
 	             ForeUnder(b.fore, b.upper) && ForeUnder(b.hand, b.fore) && ForeUnder(b.victimFore, b.victimUpper) &&
@@ -273,23 +424,18 @@ bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 	const Vec3 victimShoulder = BoneWorld(b.victimUpper).pos;
 	const Vec3 walkerShoulder = BoneWorld(b.upper).pos;
 	float wristOut = -1.0f;
-	if (e.hold.kind == GripKind::HeldArm) {
-		const float armLength = ArmLength(b.victimUpper, b.victimFore, b.victimHand);
-		Vec3 meet{};
-		LimbSolve held;
-		if (HeldWristPoint(victimShoulder, armLength, walkerShoulder, meet) &&
-		    LayArm(b.victimUpper, b.victimFore, b.victimHand, RightOf(victimRoot), b.victimLeft ? -1.0f : 1.0f, meet,
-		           weight, write, held, why)) {
-			elbow = held.joint;
-			wrist = held.end;
-			wristOut = Length(Sub(wrist, victimShoulder));
-		}
-	} else {
-		wrist = elbow;
-		elbow = victimShoulder;
+	const float armLength = ArmLength(b.victimUpper, b.victimFore, b.victimHand);
+	Vec3 meet{};
+	LimbSolve held;
+	if (HeldWristPoint(victimShoulder, armLength, walkerShoulder, meet) &&
+	    LayArm(b.victimUpper, b.victimFore, b.victimHand, RightOf(victimRoot), b.victimLeft ? -1.0f : 1.0f, meet, weight,
+	           write, held, why)) {
+		elbow = held.joint;
+		wrist = held.end;
+		wristOut = Length(Sub(wrist, victimShoulder));
 	}
 	Vec3 point{};
-	if (!GripPointOn(e.hold.kind, elbow, wrist, point, BodyGripShare(b.place))) {
+	if (!GripPointOn(e.hold.kind, elbow, wrist, point)) {
 		return Refused(e, b, "no point on the victim's arm");
 	}
 	LimbSolve mine;
@@ -308,10 +454,10 @@ bool LayOn(const GripEntry& e, SlotBones& b, bool write) {
 		--g_lines;
 		b.reported = true;
 		const Vec3 at = BoneWorld(b.hand).pos;
-		g_log("Grip: walker %08X's %s hand on %08X's %s %s (%s) - the shoulders %.1f units apart, the held wrist %.1f "
+		g_log("Grip: walker %08X's %s hand on %08X's %s forearm (%s) - the shoulders %.1f units apart, the held wrist %.1f "
 		      "out; its wrist at %.1f %.1f %.1f for the point at %.1f %.1f %.1f (%s, %.1f short)",
 		      e.hold.holder, b.side == WalkerHand::Left ? "left" : "right", e.hold.victim, b.victimLeft ? "left" : "right",
-		      e.hold.kind == GripKind::HeldArm ? "forearm" : "upper arm", GripKindName(e.hold.kind),
+		      GripKindName(e.hold.kind),
 		      Length(Sub(walkerShoulder, victimShoulder)), wristOut, at.x, at.y, at.z, point.x, point.y, point.z,
 		      mine.reached ? "reached" : "not reached", mine.shortUnits);
 		// What the solve takes for granted: each elbow on its upper arm's x.
@@ -463,24 +609,42 @@ GripReach GripReachOf(UInt32 walker, UInt32 victim, Arm arm, GripKind kind) {
 	if (kind == GripKind::None || !LooksLikeObject(walkerRoot) || !LooksLikeObject(victimRoot)) {
 		return reach;
 	}
-	const ArmBones names = ArmBoneNames(VictimArmLeft(arm, StandsOn(walker, victim)));
-	const UInt32 upper = BoneNode(victimRoot, names.upper);
-	const UInt32 fore = BoneNode(victimRoot, names.fore);
-	if (upper == 0 || fore == 0) {
-		return reach;
-	}
-	const Vec3 shoulderAt = BoneWorld(upper).pos;
-	Vec3 point = shoulderAt;
-	if (kind == GripKind::OnBody && !GripPointOn(kind, shoulderAt, BoneWorld(fore).pos, point)) {
-		return reach;
-	}
-	float best = -1.0f;
+	Vec3 mine[2] = {};
+	UInt32 arms = 0;
 	for (const bool left : {true, false}) {
 		const UInt32 shoulder = BoneNode(walkerRoot, ArmBoneNames(left).upper);
-		if (shoulder == 0) {
-			continue;
+		if (shoulder != 0) {
+			mine[arms++] = BoneWorld(shoulder).pos;
 		}
-		const float d = Length(Sub(BoneWorld(shoulder).pos, point));
+	}
+	if (arms == 0) {
+		return reach;
+	}
+	Vec3 point{};
+	if (kind == GripKind::OnBody) {
+		// 4.27: the torso - the shoulder nearer the walker.
+		const UInt32 left = BoneNode(victimRoot, ArmBoneNames(true).upper);
+		const UInt32 right = BoneNode(victimRoot, ArmBoneNames(false).upper);
+		if (left == 0 || right == 0) {
+			return reach;
+		}
+		TorsoShape shape;
+		shape.leftShoulder = BoneWorld(left).pos;
+		shape.rightShoulder = BoneWorld(right).pos;
+		if (!NearerShoulder(shape, arms == 2 ? Lerp(mine[0], mine[1], 0.5f) : mine[0], point)) {
+			return reach;
+		}
+	} else {
+		const ArmBones names = ArmBoneNames(VictimArmLeft(arm, StandsOn(walker, victim)));
+		const UInt32 upper = BoneNode(victimRoot, names.upper);
+		if (upper == 0 || BoneNode(victimRoot, names.fore) == 0) {
+			return reach;
+		}
+		point = BoneWorld(upper).pos;
+	}
+	float best = -1.0f;
+	for (UInt32 i = 0; i < arms; ++i) {
+		const float d = Length(Sub(mine[i], point));
 		best = best < 0.0f || d < best ? d : best;
 	}
 	if (best < 0.0f || !Finite(best)) {

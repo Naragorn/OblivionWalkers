@@ -140,15 +140,15 @@ void TestWho() {
 	std::printf("Who lays the hand on, and where\n");
 	Check(walkers::GripFor(false, false, Arm::Left) == GripKind::HeldArm, "a person's left arm, flat: the held arm");
 	Check(walkers::GripFor(false, true, Arm::Right) == GripKind::HeldArm, "a person's right arm, VR: the held arm");
-	Check(walkers::GripFor(false, true, Arm::Body) == GripKind::OnBody, "a person's body holder: the upper arm");
+	Check(walkers::GripFor(false, true, Arm::Body) == GripKind::OnBody, "a person's body holder: the torso");
 	Check(walkers::GripFor(true, false, Arm::Left) == GripKind::HeldArm, "the player's arm, flat: the held arm");
-	Check(walkers::GripFor(true, false, Arm::Body) == GripKind::OnBody, "the player's body holder, flat: the upper arm");
+	Check(walkers::GripFor(true, false, Arm::Body) == GripKind::OnBody, "the player's body holder, flat: the torso");
 	Check(walkers::GripFor(true, true, Arm::Left) == GripKind::None, "the player's left arm in VR: OBVR's, none here");
 	Check(walkers::GripFor(true, true, Arm::Right) == GripKind::None, "the player's right arm in VR: OBVR's, none here");
-	Check(walkers::GripFor(true, true, Arm::Body) == GripKind::OnBody, "the player's body holder in VR: the upper arm");
+	Check(walkers::GripFor(true, true, Arm::Body) == GripKind::OnBody, "the player's body holder in VR: the torso");
 	Check(walkers::GripFor(false, false, Arm::None) == GripKind::None, "no arm: none");
 	Check(std::strcmp(walkers::GripKindName(GripKind::HeldArm), "the held arm") == 0 &&
-	          std::strcmp(walkers::GripKindName(GripKind::OnBody), "the upper arm") == 0 &&
+	          std::strcmp(walkers::GripKindName(GripKind::OnBody), "the torso") == 0 &&
 	          std::strcmp(walkers::GripKindName(GripKind::None), "none") == 0,
 	      "the kinds' names");
 	Check(std::strcmp(walkers::ArmBoneNames(true).upper, "Bip01 L UpperArm") == 0 &&

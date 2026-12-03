@@ -190,7 +190,7 @@ inline GripKind GripFor(bool victimIsPlayer, bool vr, Arm arm) {
 }
 
 inline const char* GripKindName(GripKind kind) {
-	return kind == GripKind::HeldArm ? "the held arm" : (kind == GripKind::OnBody ? "the upper arm" : "none");
+	return kind == GripKind::HeldArm ? "the held arm" : (kind == GripKind::OnBody ? "the torso" : "none");
 }
 
 // An arm's three bones by the skeleton's names.

@@ -5,6 +5,7 @@
 #include "GrabLunge.h"
 #include "GripIk.h"
 #include "Pose.h"
+#include "TorsoGripLogic.h"
 
 #include <windows.h>
 
@@ -311,6 +312,21 @@ const Forearm* FreshForearm(Arm arm) {
 	return f.ms != 0 && GetTickCount() - f.ms <= kForearmFreshMs ? &f : nullptr;
 }
 
+// 4.27: whether a walker `dx`, `dy` from its victim goes for the torso
+// before an arm (TorsoGripLogic.h: from behind always, from the front by
+// TorsoPercent, `roll` 0..99).
+UInt32 g_torsoLines = 40;
+bool GoesForTorso(UInt32 victim, UInt32 walkerId, float dx, float dy, UInt32 roll) {
+	const Stand stand = StandOf(FloatAt(victim + kRefRotZOffset), dx, dy);
+	const bool torso = TorsoFirst(stand, g_settings->torsoPercent, roll);
+	if (torso && g_torsoLines > 0) {
+		--g_torsoLines;
+		g_services.log("Grab: walker %08X stands %s %08X - it goes for the torso (rolled %u of %u)", walkerId,
+		               StandName(stand), FormIdOf(victim), roll, g_settings->torsoPercent);
+	}
+	return torso;
+}
+
 // 4.26: what a reach was taken by - the two skeletons' bones (a hand Walkers
 // lays on itself), with the place a lunge goes to and the reach it had.
 struct BoneReach {
@@ -488,7 +504,8 @@ void GrabPerson(const PendingHit& hit) {
 	const Arm side = SideOf(FloatAt(hit.target + kRefRotZOffset), dx, dy);
 	const UInt32 roll = g_services.roll() % 100;
 	Arm arm = Arm::None;
-	const GrabRefusal r = TryGrab(v->g, *g_settings, walkerId, side, roll, &arm, true);
+	const GrabRefusal r = TryGrab(v->g, *g_settings, walkerId, side, roll, &arm, true,
+	                              GoesForTorso(hit.target, walkerId, dx, dy, g_services.roll() % 100));
 	if (r != GrabRefusal::None) {
 		if (VictimDone(*v)) {
 			RemoveVictim(g_people, victimId);
@@ -583,7 +600,8 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 			return;
 		}
 		const UInt32 roll = g_services.roll() % 100;
-		GrabRefusal r = TryGrab(g_state, *g_settings, refId, side, roll, &arm);
+		GrabRefusal r = TryGrab(g_state, *g_settings, refId, side, roll, &arm, false,
+		                        GoesForTorso(player, refId, dx, dy, g_services.roll() % 100));
 		float distance = -1.0f;
 		float moveBy = 0.0f;
 		BoneReach by;
@@ -705,7 +723,11 @@ void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
 	const UInt32 refId = FormIdOf(walker);
 	Arm arm = Arm::None;
 	const Arm side = k == 0 ? Arm::Right : SideOf(FloatAt(player + kRefRotZOffset), std::sin(heading), std::cos(heading));
-	const GrabRefusal r = TryGrab(g_state, *g_settings, refId, side, 0, &arm);
+	// 4.27: the first walker takes the torso with TestGrabTorso; the others
+	// as at a hit that rolled 0 (the one behind the player takes it).
+	const bool torso = k == 0 ? g_settings->testGrabTorso
+	                          : GoesForTorso(player, refId, std::sin(heading), std::cos(heading), 0);
+	const GrabRefusal r = TryGrab(g_state, *g_settings, refId, side, 0, &arm, false, torso);
 	// 4.26: where a hand is laid on here, near enough for it to reach.
 	const float stand =
 	    TestStandUnits(r == GrabRefusal::None && GripIkOn() ? GripFor(true, g_vr, arm) : GripKind::None);
@@ -738,11 +760,21 @@ void TestGrabOne(UInt32 player, UInt32 walker, UInt32 k) {
 	}
 }
 
+// The people's test walker's spot about the person, for the hand it will lay
+// on (`kind`; no hands laid on here: as before 4.26).
+bool TestPersonSpot(UInt32 player, UInt32 person, GripKind kind, float& dx, float& dy, float& face) {
+	return BeyondVictim(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
+	                    FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4),
+	                    TestStandUnits(GripIkOn() ? kind : GripKind::None), g_settings->testPersonDegrees, dx, dy, face);
+}
+
 // 4.25's test switch: the nearest walker moved before the person nearest the
 // player, turned to it, grabbing as at a hit.
 // 4.26: beside the person, square to the line from the player (50 degrees
 // before) - the camera sees the two side by side and the arm between them.
-constexpr float kTestPersonSideDegrees = 90.0f;
+// 4.27: where it stands is [Grab] TestPersonDegrees (90 as before; 0 behind
+// the person, 180 before him), and it grabs as at a hit that rolled 0 - the
+// torso from behind or before, an arm from beside.
 void TestGrabPerson() {
 	const UInt32 person = g_services.nearestPerson != nullptr ? g_services.nearestPerson(4000.0f) : 0;
 	const UInt32 walker = g_services.nearestWalker != nullptr ? g_services.nearestWalker(4000.0f, nullptr, 0) : 0;
@@ -764,13 +796,15 @@ void TestGrabPerson() {
 		engine::DirectSetPos(person, x, y, FloatAt(person + kRefPositionOffset + 8));
 		engine::DirectSetAngleZ(person, back);
 	}
-	if (!LooksLikeObject(player) ||
-	    !BeyondVictim(FloatAt(player + kRefPositionOffset), FloatAt(player + kRefPositionOffset + 4),
-	                  FloatAt(person + kRefPositionOffset), FloatAt(person + kRefPositionOffset + 4),
-	                  TestStandUnits(GripIkOn() ? GripKind::HeldArm : GripKind::None), kTestPersonSideDegrees, dx, dy,
-	                  face)) {
+	if (!LooksLikeObject(player) || !TestPersonSpot(player, person, GripKind::HeldArm, dx, dy, face)) {
 		g_services.log("Grab: people's test - the person stands on the player's spot, no walker placed");
 		return;
+	}
+	const UInt32 walkerId = FormIdOf(walker);
+	const bool torso = GoesForTorso(person, walkerId, dx, dy, 0);
+	if (torso) {
+		// Nearer: a torso holder's point stays where it is.
+		TestPersonSpot(player, person, GripKind::OnBody, dx, dy, face);
 	}
 	char line[96];
 	std::snprintf(line, sizeof(line), "MoveTo %08X %.0f %.0f 0", FormIdOf(person), dx, dy);
@@ -782,12 +816,12 @@ void TestGrabPerson() {
 	Arm arm = Arm::None;
 	// The arm of the side it stands on, as at a hit.
 	const Arm side = SideOf(FloatAt(person + kRefRotZOffset), dx, dy);
-	const GrabRefusal r = v != nullptr ? TryGrab(v->g, *g_settings, FormIdOf(walker), side, 0, &arm, true)
+	const GrabRefusal r = v != nullptr ? TryGrab(v->g, *g_settings, walkerId, side, 0, &arm, true, torso)
 	                                   : GrabRefusal::Full;
 	const bool played = r == GrabRefusal::None && PlayIdle(walker, kHold);
 	g_services.log("Grab: people's test - walker %08X moved before %08X (%d), turned to it (%d): %s the %s (the hold "
 	               "played: %d)%s",
-	               FormIdOf(walker), victimId, moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm), played ? 1 : 0,
+	               walkerId, victimId, moved ? 1 : 0, turned ? 1 : 0, RefusalName(r), ArmName(arm), played ? 1 : 0,
 	               v != nullptr && v->essential ? " - essential" : "");
 	if (v != nullptr && VictimDone(*v)) {
 		RemoveVictim(g_people, victimId);
