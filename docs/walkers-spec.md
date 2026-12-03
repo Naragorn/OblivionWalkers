@@ -6666,7 +6666,8 @@ start. The test grabs stand their walker nearer where a hand is laid on
 and the people's test takes the arm of the side the walker stands on. The
 people's test now places the person itself, 110 units before the player and
 facing him (`SpotBefore`, `kTestPersonBeforeUnits`), with the walker a
-quarter turn to the side (`kTestPersonSideDegrees`); before, the person
+quarter turn to the side (`kTestPersonSideDegrees`; since 4.27 the key
+`TestPersonDegrees`, 90 by default); before, the person
 walked off before the test took him and the camera saw the grab from behind.
 
 **Files.** `src/GripIkLogic.h` (pure: the solve, who and where, the held arm,
@@ -6718,6 +6719,90 @@ the logic; every fix since was written test first.
   first derived; the runs gave no reason to change them, none was tuned.
 - The run's single screenshots (`NN-*-game.png`) show the desktop, not the
   game (the OBVR runner's matter); only the films count.
+
+### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; BUILT 2026-12-03, unit tests PASS, NOT YET RUN IN THE GAME)
+
+**What was.** A walker took an arm: the arm of the side it stood on, else
+the other; only with both arms held did a third and a fourth take "the
+body", and since 4.26 that meant one hand on an upper arm. A walker behind
+its victim reached round for a forearm.
+
+**What it is now.**
+- **Who goes for the torso** (`TorsoGripLogic.h` `StandOf`, `TorsoFirst`): a
+  walker behind its victim (within 60 degrees of its back) always; one
+  before it (within 45 degrees of its forward) `TorsoPercent` times of 100;
+  one beside it takes an arm as before. Up to two hold the torso
+  (`kTorsoMostHolders`); a third that wants it takes an arm. With both arms
+  held the next takes the torso wherever it stands, as before. `MaxHolders`
+  stays 4: two arms, two on the torso.
+- **Where the hands go** (`PlanTorso`): before or behind, both hands on the
+  shoulders, each on the shoulder of its own side, so no arm crosses the
+  other. Beside the victim (one shoulder nearer than the other by more than
+  0.8 of the shoulders' width - a holder that found the arm of its side
+  taken): one hand on the near shoulder, the other on that upper arm (the
+  places of 4.26, `BodyGripShare`). A walker with one arm lays that hand on
+  the nearer of the two.
+- **The point** (`TorsoPointFor`): 4 units over the shoulder joint, and the
+  wrist 4 units back from there towards the holder's own shoulder, so the
+  palm lies on the shoulder. Neither is measured.
+- **The plan is made once per hold** and kept in the slot: made anew every
+  frame, a holder near the line between "beside" and "before" would swap
+  its hands from one frame to the next. **Both arms are solved before
+  either is written**; a grip whose one hand cannot be laid on has no
+  weight (4.26's rule), so one hand never comes in alone and the other
+  late.
+- The reach at the hit is taken to the shoulder nearer the walker
+  (`NearerShoulder`), `ReachUnits` as for a body holder before.
+- The message for the flat player whose first holder has the torso names no
+  arm: "A walker grabs you! Strike it or mash Block (N)."
+- OBVR: nothing new in the protocol - a torso holder is arm 3 of 'WGRB', as
+  the body's holders were since 4.25. New for OBVR is only that the first
+  holder can be arm 3.
+
+**What changes for the player - Nadi's to weigh:**
+- With `TorsoPercent=50` about half the walkers that come at the player
+  from the front take the torso and not an arm. In VR that walker is not
+  shaken off (shaking frees an arm's holder); it goes by a blow or a shove
+  of a hand ('WGFR') or the Block presses, and both hands stay free for it.
+  Fewer arm grabs means less of the forearm grip OBVR shows.
+- `TorsoPercent=0` gives the choice of before 4.27; the torso's look (both
+  hands on the shoulders) stays.
+
+**Switches.** `[Grab] TorsoPercent=50` (INI; no LINK row yet). Test
+switches, INI only: `TestGrabTorso=1` - the test grab's first walker takes
+the torso; `TestPersonDegrees=90` - where the people's test stands its
+walker, clockwise off the line from the player through the person (0 behind
+the person, 90 beside as before, 180 before him). In the harness:
+`WALKERS_GRAB_KEYS="TestPersonDegrees=20" tools/grab-together-harness.sh people`.
+
+**Cost.** Per frame and torso holder: four bone reads for the victim's
+shoulders and elbows, two solves, two node updates - twice a body holder's
+of 4.26 (measured there: 3.4 to 7.1 us a frame for one or two). Not measured
+yet for 4.27.
+
+**Files.** `src/TorsoGripLogic.h` (pure: where a walker stands, whether it
+goes for the torso, which hand goes where, the points),
+`tests/TorsoGripLogicTest.cpp`, `src/GrabLogic.h` (`ArmFor` and `TryGrab`
+with the torso first, `BodyHolders`, the message), `src/GripIk.cpp`
+(`TorsoSlot`, `ResolveTorso`, `LayTorso`; `LayArm` split into `SolveArm` and
+`WriteArm`; the reach), `src/Grab.cpp` (`GoesForTorso` at the hits and the
+tests, `TestPersonSpot`), `src/Plugin.cpp` (the keys), `OblivionWalkers.ini`.
+
+**Tests.** `TorsoGripLogicTest` (every flow of the stand, the choice, the
+plan and the points), `GrabLogicTest` (the torso first in `ArmFor` and
+`TryGrab`, the message); all 56 unit tests PASS.
+
+**Open - all of the look, nothing was run:**
+- whether the hands lie on the shoulders: the 4 units up, the 4 back, the
+  test's stand distance (45, the body holder's of 4.26);
+- the hand's pose: it keeps the hold idle's and does not close;
+- two torso holders, one before and one behind: their hands share the two
+  shoulders, 8 units apart by the way back alone;
+- the bite: the holder's head goes forward with its hands on the shoulders -
+  not looked at;
+- the flat player and the headset, as 4.26; in VR whether OBVR shows
+  anything for a first holder on arm 3;
+- the balance of `TorsoPercent=50` in VR (above).
 
 ## State-change audit (2026-11-28)
 
