@@ -6720,7 +6720,7 @@ the logic; every fix since was written test first.
 - The run's single screenshots (`NN-*-game.png`) show the desktop, not the
   game (the OBVR runner's matter); only the films count.
 
-### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; BUILT 2026-12-03, unit tests PASS, NOT YET RUN IN THE GAME)
+### 4.27 Hands on the torso - `[Grab] TorsoPercent=50` (Nadi, 2026-12-03 on 4.26's films: "lassen wir walker nun auch nicht nur arme sondern auch torsos grabben"; RUN IN THE GAME 2026-12-03 in the harness: from behind, from the front, four on the player, real hits; the last two changes and the look in the headset still open)
 
 **What was.** A walker took an arm: the arm of the side it stood on, else
 the other; only with both arms held did a third and a fourth take "the
@@ -6811,20 +6811,70 @@ tests, `TestPersonSpot`), `src/Plugin.cpp` (the keys), `OblivionWalkers.ini`.
 plan and the points), `GrabLogicTest` (the torso first in `ArmFor` and
 `TryGrab`, the message); all 56 unit tests PASS.
 
-**Open - all of the look, nothing was run:**
-- whether the hands lie on the shoulders: the 4 units up, the 4 back, the
-  test's stand distance (45, the body holder's of 4.26);
+**What the runs showed (2026-12-03, harness slots, Linux, no SteamVR, god
+mode; films on the page of 4.26).** Three batches, 12:38 to 13:50, each run
+beside other sessions' runs, the machine swapping - no timing here is an
+exclusive measurement.
+
+- The torso is taken from behind and from the front, by the test and by a
+  real hit that lunges in; the bites and the kill go on as with an arm.
+- OBVR's VR reads as first person at +0x588: the test put its fourth walker
+  before the player.
+- The view rule in a run of real hits (13:07): a walker 73 degrees off the
+  view hit the player and did not grab, 20 log lines (the line's limit);
+  walkers within 60 degrees grabbed.
+- A walker's arm is about 36 units long. Standing 38 off, it reaches both
+  shoulders only when nearly square to its victim: 22 degrees off the line
+  the far hand was 0.7 to 2.2 units short, 50 degrees off 12.5 to 13.0. So
+  (bfb9145) a hand that cannot reach its shoulder goes along the line of the
+  shoulders towards the neck, as far as the arm reaches
+  (`ShoulderTopWithin`); the run after it, 50 degrees off behind: both hands
+  "reached, 0.0 short".
+- The reach at the hit was taken to the nearer shoulder; it is the farther
+  hand's way now, and the lunge goes to the middle between the shoulders
+  (3b35819).
+- The test's torso holder stood 45 units off and both hands were 9 to 10
+  short; it stands at 38 (3b35819).
+- Four test walkers on a first-person player: at 0 and 28 degrees two stood
+  in each other and one ended 92 units off; they stand at -22, 50, -50 and
+  22 (3b35819). In the run after it both torso holders reached both
+  shoulders, 1154 grips laid on, none not.
+- A holder torn 90 units away was left to its animation within one frame
+  (refused at weight 1.00). The arm is now still written past the farthest
+  reach and eases out with the falling weight (3b0c3b9) - built, not yet
+  seen in a run.
+
+| Run | Commit | Frames | Mean a frame | Worst frame | Laid on | Not |
+| --- | --- | --- | --- | --- | --- | --- |
+| a person, an arm from behind (`TorsoPercent=0`) | 3b35819 | 851 | 8.2 us | 34.3 us | 849 | 0 |
+| a person, the torso from behind | bfb9145 | 802 | 7.5 us | 134.1 us | 800 | 0 |
+| a person, the torso from the front | 3b35819 | 879 | 6.2 us | 26.6 us | 877 | 0 |
+| four on the player, two on the torso, first grab | 3b35819 | 579 | 13.4 us | 63.3 us | 1154 | 0 |
+| four on the player, the last grab of that run | 3b35819 | 542 | 18.9 us | 1120.3 us | 1074 | 6 |
+| the player, real hits | 3b35819 | 850 | 14.5 us | 244.2 us | 1689 | 0 |
+
+A torso holder is two arms, so two grips a frame for it. The 1.1 ms frame
+and the 6 frames not laid on came in the run's last grab with the machine
+out of memory; whether the load made them was not looked into.
+
+**Open:**
+- the front and the four-holder scenes with the collar rule, and the
+  ease-out of 3b0c3b9, are not filmed: the batch at 13:46 was stopped when
+  the machine ran out of memory (one run of it did not reach the world in
+  240 s);
+- in the run from behind (13:47) the test's first grab let go at once ("the
+  one it held is down", the hold not played) and the second held - cause
+  not read;
 - the hand's pose: it keeps the hold idle's and does not close;
 - two torso holders, one before and one behind: their hands share the two
-  shoulders, 8 units apart by the way back alone;
+  shoulders - not run;
 - the bite: the holder's head goes forward with its hands on the shoulders -
-  not looked at;
+  not looked at frame by frame;
 - the flat player and the headset, as 4.26; in VR whether OBVR shows
   anything for a first holder on arm 3;
 - the balance of `TorsoPercent=50` in VR (above);
-- the view rule: whether OBVR's VR reads as first person at +0x588 (the
-  harness's log will say: the test's fourth walker at 28 or at 180
-  degrees), and how the 60 degrees feel against the headset's picture.
+- the view rule: how the 60 degrees feel against the headset's picture, and
+  the head turned away from the body (the view is the body's heading).
 
 ## State-change audit (2026-11-28)
 
