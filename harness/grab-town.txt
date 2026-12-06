@@ -1,0 +1,71 @@
+# Walkers grab people in a real fight (docs/walkers-spec.md 4.25-4.28; Nadi,
+# 2026-12-06: "npc harness go" - the people's grab had been seen in the game
+# only through the test switch, TestPeopleGrabSeconds, never by a real hit
+# under the current build). No test switch, the combat AI on, the grab's
+# defaults (People=1, ChancePercent=66, MaxHolders=4, HandsOn=1,
+# TorsoPercent=50, BitesToDie=3, StruggleHits=2); only [Grab] Enabled=0, so
+# the player in god mode is not grabbed and every grab is a person's
+# (tools/grab-together-harness.sh town).
+#
+# At Tamriel -47,-7, about 1400 units from Anvil's main gate (as
+# gate-guards.txt): eight walkers (the ESP's 0x801) and three Redguard
+# bandits (00069AD1, generic, of a playable race, not essential) placed 800
+# units before the player, so the walkers meet the bandits first; the gate's
+# guards may come out to them (4.11b). The log should read real hits that
+# grab ("Grab: walker ... holds ... by the ... (rolled N of 66 ...)"), more
+# than one holder on a person, bites, a kill or a holder cut down or struck
+# off by a helper, the hands laid on ("Grip:"), and the rise of a bandit
+# killed by a bite. Where a person stood at the grab and at each bite is in
+# those lines: how far a held person who fights moves.
+#
+# Runs on OBVR's harness through tools/grab-together-harness.sh town.
+#
+# Runs 2026-12-06 20:44 and 20:45 (grab-town/20261206-204446-slot1, -204506-
+# slot2, both PASS): 20 and 35 grabs by real hits on 12 and 14 people, up to
+# four holders on one, 12 and 23 bites, 2 and 4 kills, the bitten bandits
+# risen as walkers; the hands often short of a fighting person and the held
+# person moving up to about 100 units - docs/walkers-spec.md 4.25, "Real
+# hits and an essential person".
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Performance Enabled=0
+console-at ready tgm
+console-at ready cow Tamriel -47 -7
+console-at loaded player.placeatme {form:OblivionWalkers.esp:801} 8 800 0
+console-at loaded player.placeatme 00069AD1 3 800 0
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 20
+mark loaded
+wait 10
+mark t10
+wait 10
+mark t20
+wait 10
+mark t30
+wait 10
+mark t40
+wait 10
+mark t50
+wait 10
+mark t60
+wait 10
+mark t70
+wait 10
+mark t80
+wait 10
+mark t90
+wait 10
+mark t100
+wait 10
+mark t110
+wait 10
+mark t120

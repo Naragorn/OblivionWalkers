@@ -6515,6 +6515,54 @@ distance each second.
 
 Cost as estimated: medium. Headset and Windows not tried.
 
+**Real hits and an essential person, 2026-12-06** (Nadi: "npc harness go").
+Until then every people's run had grabbed through the test switch; a
+person grabbed by a real hit was seen only in one played game (the Linux
+game's log of 2026-12-03 10:32, at Anvil's main gate, a build before 4.26:
+14 grabs, three on one guard, 5 bites, a kill, 8 helpers' blows). Two new
+scenarios, each run twice in harness slots (Linux, no SteamVR, god mode,
+the DLL of 022e838, 56 unit tests PASS):
+- `grab-town` (`tools/grab-together-harness.sh town`): eight walkers and
+  three Redguard bandits placed 800 units off at Tamriel -47,-7 near Anvil's
+  main gate, the combat AI on, no test switch, the grab's defaults; only
+  `Enabled=0`, so every grab is a person's.
+
+  | Run | Grabs (people) | Most holders | Body / arms | Bites | Kills | Helper's blow | Own blows | Cut down | Hands out of reach |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | `20261206-204446-slot1` | 20 (12) | 2 | 11 / 9 | 12 | 2 | 6 | 0 | 2 | 5 |
+  | `20261206-204506-slot2` | 35 (14) | 4 | 21 / 14 | 23 | 4 | 9 | 1 | 3 | 8 |
+
+  Read from the logs: every grab came from a real hit, rolled within 66;
+  the victims were the placed bandits, the gate's pool guards and Anvil's
+  own people. Four holders on one person (0004F001), three of them biting,
+  the third bite the kill. The two bandits bitten to death in run 1 waited
+  21-22 s and rose as walkers (the swap); in run 2 two named people stayed
+  down for the safeguard (`OnlyGeneric=1`), a generic one rose, a pool guard
+  went to its pool. No error line.
+
+  Seen and not as hoped (measured, the cause not read):
+  - The hands on a fighting person: the grip's lines read "not laid on - out
+    of reach" 39 and 28 times against 9 and 17 "hands on"; where a hand was
+    short, by 6.8 and 12.4 units (median), 27.7 and 42.2 at most. 25 of the
+    35 grabs of run 2 lunged in, from 43 to 127 units off the shoulder. 5 of 20 and 8 of 35
+    holds ended by 4.28's rule (hands out of reach half a second).
+  - Rooted: a held person who fights still moves. Between the first grab
+    and the last bite or grab of one hold, the person's place moved up to
+    107 units (run 1) and 93 (run 2); 12 to 65 in most holds with more than
+    one line. Whether his own steps, the holders' lunges or the blows move
+    him was not read.
+- `grab-essential` (`tools/grab-together-harness.sh essential`): the people's
+  test with the bandit's base made essential (`setessential 00069AD1 1`).
+  Both runs (`20261206-204526-slot3`, `-204546-slot4`): the grab line ends
+  "- essential", two bites "taken some", the third "essential - all let go";
+  the test grabbed again half a second later and the bites began at 1 again.
+  Once the bites had brought the bandit to 4 to 21 health the next bite put
+  him down ("the one it held is down") and he came back at 57 to 60 health;
+  no "Death:" line in either run - he never died.
+
+Not run still: a full table (8 people held), the flat game, the headset,
+the look of a real fight on film.
+
 ### 4.26 A hand on what it holds - `[Grab] HandsOn=1` (Nadi, 2026-12-02 on 4.25's films: "der walker grabt nicht wirkjlich den arm des npcs"; 2026-12-03 on doing it through OBVR's arm solve: "ja soll er aber auch ohne obvr für flat gamer"; BUILT 2026-12-03, unit tests PASS, RUN IN THE GAME 2026-12-03 on a person and on the VR player's body holders; the flat player and the headset open)
 
 **What was wrong.** The hold idle (`WalkersGrabHold.kf`, 4.19) only raises

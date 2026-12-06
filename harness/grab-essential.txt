@@ -1,0 +1,61 @@
+# An essential person grabbed (docs/walkers-spec.md 4.25, decided point 3;
+# Nadi, 2026-12-01: essential people are bitten, never killed - the last
+# bite lets go; 2026-12-06: "npc harness go"). Until now only GrabLogicTest's
+# flows (PersonBiteOutcome: the last bite on an essential person lets go);
+# never in the game.
+#
+# As grab-people.txt, but the Redguard bandit's base (00069AD1, an NPC base,
+# flags 00100290 - not essential) is made essential first (SetEssential), so
+# the grab's line ends "- essential". The run's plugin INI
+# (tools/grab-together-harness.sh essential) is the people's: [Grab]
+# Enabled=0, TestPeopleGrabSeconds=0.5, ChancePercent=100, StruggleHits=99;
+# the combat AI off (tcai). The log should read two bites "taken some", the
+# third "essential - all let go", no "it kills" and no "Death:" of the
+# bandit; the test grabs again half a second later, and every later last
+# bite lets go too. The bandit stands at the end.
+#
+# Runs on OBVR's harness through tools/grab-together-harness.sh essential.
+#
+# Runs 2026-12-06 20:45 and 20:46 (grab-essential/20261206-204526-slot3,
+# -204546-slot4, both PASS): "- essential", bites 1 and 2 "taken some", the
+# third "essential - all let go"; brought low, the bandit was put down by a
+# bite and came back; no "Death:" line - docs/walkers-spec.md 4.25.
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Render MonitorMenusOnly=0
+console-at ready tgm
+console-at ready setessential 00069AD1 1
+console-at ready player.setangle z 270
+console-at placed player.placeatme 00069AD1 1 150 0
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 1 500 0
+console-at placed tcai
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+head yaw 0
+head pitch -10
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 1
+mark placed
+wait 4
+mark hold-1
+wait 4
+mark bite-1
+wait 4
+mark bite-2
+wait 4
+mark bite-3
+wait 4
+mark again-1
+wait 10
+mark again-2
+wait 10
+mark again-3
+wait 10
+mark end
