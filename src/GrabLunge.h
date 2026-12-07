@@ -17,6 +17,9 @@ bool BeginHolderLunge(UInt32 walker, float pointX, float pointY, float by, float
 // Every tick: each lunge a step on; one whose walker no longer holds ends.
 void StepHolderLunges(float dt, bool (*holds)(UInt32 refId));
 
+// Whether the walker's lunge is under way (the people's trace).
+bool HolderLunging(UInt32 refId);
+
 void ResetHolderLunges();
 
 }  // namespace walkers

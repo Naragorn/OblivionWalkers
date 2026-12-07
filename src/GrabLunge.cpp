@@ -79,6 +79,15 @@ void StepHolderLunges(float dt, bool (*holds)(UInt32 refId)) {
 	}
 }
 
+bool HolderLunging(UInt32 refId) {
+	for (const HolderLunge& l : g_lunges) {
+		if (l.refId == refId && refId != 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void ResetHolderLunges() {
 	for (HolderLunge& l : g_lunges) {
 		l = HolderLunge{};

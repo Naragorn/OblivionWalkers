@@ -966,7 +966,14 @@ void TestShockSound() {
 	Check(s.shockSound == 1, "the first by default");
 }
 
+void TestTraceSwitch() {
+	std::printf("The held people's trace\n");
+	walkers::GrabSettings s;
+	Check(!s.traceHeld, "off by default ([Grab] TraceHeld=0, a diagnostic switch)");
+}
+
 int main() {
+	TestTraceSwitch();
 	TestShockSound();
 	TestSide();
 	TestGrab();

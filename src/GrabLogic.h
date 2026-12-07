@@ -78,6 +78,12 @@ struct GrabSettings {
 	// 4.27, a test switch (INI only): this long into a people's hold its
 	// first holder is moved off as if torn away (TestTearDue); 0: never.
 	float testTearSeconds = 0.0f;
+	// A diagnostic switch (INI only): every frame a held person moved half a
+	// unit or more is logged - the step, the AI's movement flags before the
+	// rooting clears them, its animation action and knock state, each holder's
+	// distance and lunge - and every hit on or by a held person. Off: nothing
+	// is read for it.
+	bool traceHeld = false;
 	// Flat (Nadi, 2026-10-28, "go A + B"): mashing the Block key wrenches the
 	// longest holder off - none more than StruggleGapSeconds apart, each
 	// costing StruggleFatigue; how many, StrugglePressesNeeded (0: off).

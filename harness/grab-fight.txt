@@ -1,0 +1,57 @@
+# A held person who fights (docs/walkers-spec.md 4.29; Nadi, 2026-12-07: "100
+# einheiten weiter weg wäre auch schlecht"). As grab-people.txt, but the
+# combat AI stays on, so the Redguard bandit fights while he is held: his AI
+# asks for steps, he slides on with the speed he had, a blow staggers him.
+# Two walkers placed; the run's plugin INI (tools/grab-together-harness.sh
+# fight) has [Grab] Enabled=0, TestPeopleGrabSeconds=0.5 (the nearest walker
+# is moved before the bandit and grabs him whenever nobody holds him),
+# ChancePercent=100, StruggleHits=99, BitesToDie=8 (the hold lasts) and
+# TraceHeld=1 (every tick the bandit moved: the step, his AI's flags, his
+# action). Filmed with WALKERS_RUNNER_ARGS="--record 2".
+#
+# Runs on OBVR's harness through tools/grab-together-harness.sh fight.
+#
+# Runs 2026-12-07 (docs/walkers-spec.md 4.29): without a fix the bandit stood
+# still while held (20261207-101851-slot1, no tick over half a unit) and
+# killed both walkers after 4 bites; with the pin that was tried and dropped
+# (-101906-slot2) he was found 6-7 units off his spot every tick. The drift
+# shows in grab-town.txt, not here.
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Render MonitorMenusOnly=0
+console-at ready tgm
+console-at ready player.setangle z 270
+console-at placed player.placeatme 00069AD1 1 150 0
+console-at placed player.placeatme {form:OblivionWalkers.esp:801} 2 500 0
+
+expect HandScript: finished
+reject HandScript: WARNING
+
+wait 12
+head yaw 0
+head pitch -10
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 1
+mark placed
+wait 2
+mark hold-1
+wait 2
+mark hold-2
+wait 2
+mark hold-3
+wait 2
+mark hold-4
+wait 2
+mark hold-5
+wait 2
+mark hold-6
+wait 2
+mark hold-7
+wait 2
+mark hold-8
+wait 2
+mark end

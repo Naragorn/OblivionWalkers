@@ -576,6 +576,88 @@ void GrabPerson(const PendingHit& hit) {
 
 // A landed blow on a holder: its victim's own counts toward StruggleHits,
 // anyone else's (no walker) frees that holder at once (4.25).
+// [Grab] TraceHeld (GrabLogic.h): where each held person stood last frame,
+// to log the frames it moved. A spot not seen the frame before starts anew.
+struct TraceSpot {
+	UInt32 refId = 0;
+	UInt32 frame = 0;
+	float x = 0.0f;
+	float y = 0.0f;
+};
+TraceSpot g_traceSpots[kGrabMostVictims];
+UInt32 g_traceFrame = 0;
+float g_traceClock = 0.0f;
+UInt32 g_traceLines = 6000;
+constexpr UInt32 kProcessAnimActionOffset = 0x1F4;  // HighProcess::sAnimAction (SInt16; tes4decomp HighProcess.h)
+constexpr UInt32 kProcessKnockStateOffset = 0x11C;  // MiddleHighProcess knock state (signed byte; as Rise.cpp reads it)
+
+void TraceHit(const PendingHit& hit) {
+	if (!g_settings->traceHeld || g_traceLines == 0 || !LooksLikeObject(hit.target) || !LooksLikeObject(hit.attacker)) {
+		return;
+	}
+	const UInt32 target = FormIdOf(hit.target);
+	const UInt32 attacker = FormIdOf(hit.attacker);
+	const bool onHeld = VictimOf(g_people, target) != nullptr;
+	const bool byHeld = VictimOf(g_people, attacker) != nullptr;
+	if (!onHeld && !byHeld) {
+		return;
+	}
+	--g_traceLines;
+	g_services.log("Grab trace: t %.3f hit on %08X by %08X (on a held one %d, by a held one %d, by a holder of it %d)",
+	               g_traceClock, target, attacker, onHeld ? 1 : 0, byHeld ? 1 : 0,
+	               VictimHeldBy(g_people, attacker) == target ? 1 : 0);
+}
+
+// Before the rooting's write of this frame: the flags are as the AI left them.
+void TraceHeld(const HeldPerson& v, UInt32 process, float px, float py) {
+	TraceSpot* spot = nullptr;
+	TraceSpot* unused = nullptr;
+	for (TraceSpot& s : g_traceSpots) {
+		if (s.refId == v.refId) {
+			spot = &s;
+			break;
+		}
+		if (unused == nullptr && (s.refId == 0 || s.frame + 1 < g_traceFrame)) {
+			unused = &s;
+		}
+	}
+	const bool fresh = spot == nullptr || spot->frame + 1 != g_traceFrame;
+	if (spot == nullptr) {
+		if (unused == nullptr) {
+			return;
+		}
+		spot = unused;
+		spot->refId = v.refId;
+	}
+	const float dx = fresh ? 0.0f : px - spot->x;
+	const float dy = fresh ? 0.0f : py - spot->y;
+	const float moved = std::sqrt(dx * dx + dy * dy);
+	spot->x = px;
+	spot->y = py;
+	spot->frame = g_traceFrame;
+	if ((!fresh && moved < 0.5f) || g_traceLines == 0) {
+		return;
+	}
+	--g_traceLines;
+	char holders[160] = "";
+	UInt32 used = 0;
+	for (UInt32 i = 0; i < v.g.count && used + 24 < sizeof(holders); ++i) {
+		const UInt32 refId = v.g.holders[i].refId;
+		const UInt32 actor = LookupForm(refId);
+		const float hx = LooksLikeObject(actor) ? FloatAt(actor + kRefPositionOffset) - px : 0.0f;
+		const float hy = LooksLikeObject(actor) ? FloatAt(actor + kRefPositionOffset + 4) - py : 0.0f;
+		used += static_cast<UInt32>(std::snprintf(holders + used, sizeof(holders) - used, "%s%08X %.0f%s", i == 0 ? "" : ", ",
+		                                          refId, std::sqrt(hx * hx + hy * hy),
+		                                          HolderLunging(refId) ? " lunging" : ""));
+	}
+	g_services.log("Grab trace: t %.3f %08X at %.1f %.1f %s %.1f (%.1f %.1f); the AI's flags %04X, action %d, knock %d; "
+	               "holders %s",
+	               g_traceClock, v.refId, px, py, fresh ? "first seen, moved" : "moved", moved, dx, dy,
+	               process != 0 ? *reinterpret_cast<const UInt16*>(process + kMovementFlagsOffset) : 0xFFFF,
+	               process != 0 ? *reinterpret_cast<const SInt16*>(process + kProcessAnimActionOffset) : -2,
+	               process != 0 ? *reinterpret_cast<const signed char*>(process + kProcessKnockStateOffset) : -2, holders);
+}
+
 void StrikeHolder(const PendingHit& hit, UInt32 player) {
 	const UInt32 refId = FormIdOf(hit.target);
 	const bool byWalker = LooksLikeObject(hit.attacker) && g_services.isWalker(hit.attacker);
@@ -614,6 +696,7 @@ void StrikeHolder(const PendingHit& hit, UInt32 player) {
 }
 
 void HandleHit(const PendingHit& hit, UInt32 player) {
+	TraceHit(hit);
 	if (hit.target == player && LooksLikeObject(hit.attacker) && g_services.isWalker(hit.attacker) &&
 	    !g_services.dead(hit.attacker)) {
 		const float dx = FloatAt(hit.attacker + kRefPositionOffset) - FloatAt(player + kRefPositionOffset);
@@ -945,6 +1028,8 @@ bool BitePerson(HeldPerson& v, UInt32 victim, const GrabEvent& ev) {
 // 4.25, every frame: each person held - its holders' lets go, the bites, the
 // rooting of holders and person.
 void StepPeople(float dt) {
+	++g_traceFrame;
+	g_traceClock += dt;
 	if (!g_settings->people && g_people.count > 0) {
 		while (g_people.count > 0) {
 			ReleasePerson(g_people.victims[0].refId, LetGo::SwitchedOff);
@@ -1003,6 +1088,9 @@ void StepPeople(float dt) {
 			KeepHolding(v.g.holders[i].refId, dt);
 		}
 		const UInt32 process = v.g.count > 0 ? g_services.highProcess(victim) : 0;
+		if (g_settings->traceHeld && v.g.count > 0) {
+			TraceHeld(v, process, px, py);
+		}
 		if (process != 0) {
 			UInt16* const flags = reinterpret_cast<UInt16*>(process + kMovementFlagsOffset);
 			*flags = HeldPlayerFlags(*flags, PlayerHold::Rooted);
@@ -1198,9 +1286,10 @@ void ConfigureGrab(const GrabSettings* settings, const GrabServices& services, o
 	if (g_messaging != nullptr && g_messaging->RegisterListener != nullptr) {
 		listening = g_messaging->RegisterListener(pluginHandle, "OBSE", &OnObseMessage);
 	}
-	g_services.log("Grab: [Grab] People=%d MaxHolders=%u TestGrabHolders=%u TestPeopleGrabSeconds=%.1f HandsOn=%d",
+	g_services.log("Grab: [Grab] People=%d MaxHolders=%u TestGrabHolders=%u TestPeopleGrabSeconds=%.1f HandsOn=%d "
+	               "TraceHeld=%d",
 	               settings->people ? 1 : 0, settings->maxHolders, settings->testGrabHolders,
-	               settings->testPeopleGrabSeconds, settings->handsOn ? 1 : 0);
+	               settings->testPeopleGrabSeconds, settings->handsOn ? 1 : 0, settings->traceHeld ? 1 : 0);
 	ConfigureGripIk(settings->handsOn, services.log);
 	g_services.log("Grab: [Grab] Enabled=%d ChancePercent=%u BitesToDie=%u BiteSeconds=%.1f BiteHealthPercent=%u "
 	               "StruggleHits=%u TearFreeDistance=%.0f BiteResetSeconds=%.0f TestGrabSeconds=%.0f StrugglePresses=%u "

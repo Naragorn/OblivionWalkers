@@ -12,6 +12,7 @@
 #   tools/grab-together-harness.sh torso    one walker holds the player's torso, the stick pulled
 #   tools/grab-together-harness.sh town     eight walkers and three bandits fight, real hits, the grab's defaults
 #   tools/grab-together-harness.sh essential  a walker grabs a bandit made essential: the last bite lets go
+#   tools/grab-together-harness.sh fight    a walker grabs a bandit who fights (the combat AI on), traced
 #   WALKERS_GRAB_KEYS="HandsOn=0" tools/grab-together-harness.sh people   the same without the hands laid on
 #
 # WALKERS_RUNNER_ARGS: more for the runner, e.g. "--record 2 --clothed".
@@ -26,7 +27,8 @@ case "${1:-}" in
 	torso) keys='TestGrabSeconds=6\nTestGrabHolders=1\nTestGrabTorso=1\nChancePercent=100\nStruggleHits=99\nBitesToDie=8' ;;
 	town) keys='Enabled=0' ;;
 	essential) keys='Enabled=0\nTestPeopleGrabSeconds=0.5\nChancePercent=100\nStruggleHits=99' ;;
-	*) echo "usage: $0 crowd|people|torso|town|essential" >&2; exit 2 ;;
+	fight) keys='Enabled=0\nTestPeopleGrabSeconds=0.5\nChancePercent=100\nStruggleHits=99\nBitesToDie=8\nTraceHeld=1' ;;
+	*) echo "usage: $0 crowd|people|torso|town|essential|fight" >&2; exit 2 ;;
 esac
 # WALKERS_GRAB_KEYS: more [Grab] keys for the run, before the scenario's own
 # (the first of a key is the one read) - "HandsOn=0" films the same scene

@@ -7195,6 +7195,77 @@ grip step, one look in the table in the tick - was not measured on its own.
   it within one frame);
 - the headset.
 
+### 4.29 Held means held: a person stays where it was grabbed (Nadi, 2026-12-07 on the town runs of 4.25: "wenn der griff daneben geht dann ist der auch failed . und 100 einheiten weiter weg wäre auch schlecht"; the cause MEASURED 2026-12-07; the fix not built - a pin in the tick was tried and dropped)
+
+**The trace.** `[Grab] TraceHeld=1` (new, INI only, off by default): every tick
+a held person moved half a unit or more - the step, its AI's movement flags
+as they stand before the tick clears them, its animation action (high
+process +0x1F4, `sAnimAction` in tes4decomp), its knock state, each holder's
+distance and whether it lunges - and every hit on or by a held person.
+
+**Measured** (`grab-town/20261207-101144-slot1`, the DLL with the trace and
+nothing else changed; a second run died at the cell change without a crash
+log, a third one's log was lost because the wrapper was edited while it ran):
+- 23 holds of a person. The person's farthest point from where the hold took
+  it: median 40 units, worst 143; 20 of the 23 over 20 units.
+- Of the 1396 units moved while held, by what went on in that tick: 30 %
+  while a holder lunged in; 26 % with the AI's step flags set again - 0x0101
+  (walk forward) or 0x0201 (run forward) in 170 of 524 traced ticks, though
+  the tick before had cleared them; the rest with no step asked for: the
+  speed the person had at the grab, dying out over about 0.7 s (25 to 40
+  units), a stagger from another walker's blow (51 ticks, up to about 70
+  units, 8.7 in one tick), a bow drawn.
+- The holder stays where its lunge put it. The gap grows from about 55 to
+  80-130 units within a second, the hands no longer reach, and 4.28 lets go:
+  7 of 31 let-gos.
+- So the misses and the drift are one fault. The flags cleared in xOBSE's
+  tick root the player (4.25: "moved 0 units") but not a person: its AI
+  writes them again inside its own update, before it moves (derived from the
+  trace and OBNG's actor-frame-map), and what moves it without a step - the
+  slide, the stagger - never reads them. Written up for OBNG in
+  `knowledge/combat-ai-and-blocking.md` (OBNG a6ef3ba).
+
+**Tried and dropped: the person put back on its spot every tick**
+(`DirectSetPos` to where the hold took it, from the first tick held; left to
+the engine while knocked down). Runs `grab-town/20261207-101921-slot3`,
+`-101936-slot4`, and the new `grab-fight` without (`20261207-101851-slot1`,
+`HoldInPlace=0`) and with it (`-101906-slot2`), filmed:
+- The numbers went the right way: the farthest point median 3.3 and 3.5
+  units (one tick's step before it is put back), 0 and 1 holds over 20
+  units; hands out of reach 1 of 33 and 0 of 47 let-gos.
+- But it fights the engine. In `grab-fight` the bandit, attacking, was found
+  6 to 7 units off his spot at every tick and put back at every tick;
+  without the pin he stood still (no tick over half a unit). In the films,
+  frames changing more than 0.1 % against the one before: 40 to 73 a 2 s
+  film from hold-2 on with the pin, 0 to 22 without (OBVR's
+  `tools/film-flicker.py`). A person who shakes is no fix (the no-flicker
+  rule). Each SetPos also updates the whole skeleton, per person per frame
+  (not measured). The code was taken out again; nothing of it is in the DLL.
+
+**What would fix it** (derived, not built):
+- At the root: the held person's own movement stopped where it is made - in
+  the actor's update, after its AI, before its movement: no step, no slide,
+  no stagger's travel, while collision still pushes. A hook of Walkers' own
+  into the actor's movement step; which call in `Actor::Update` moves the
+  controller is not mapped (OBNG's actor-frame-map: open). OBVR reroutes the
+  flag setters for its slow approach, so the hook must not sit there.
+  Medium to large: engine reading first, then the hook, the trace's runs red
+  and green, a film.
+- Cheaper and weaker: the same pin, but in the world render's call (4.26's
+  hook), after the movement and before the picture, so the drawn person
+  stands still; its AI's steps would still play as legs walking on the
+  spot, and the engine would still push against it every frame. Small to
+  medium.
+
+**Also new:** `harness/grab-fight.txt` (`tools/grab-together-harness.sh
+fight`): the bandit held while he fights, traced. Without a fix he stood
+still in it - a lone walker in the testing hall does not make him drift -
+so it shows a held person fighting, not the drift; the town shows that.
+
+**Open:** the fix; the holders (they stand where the lunge put them, their
+flags cleared the same way - not traced); 8 people held at once; flat; the
+headset.
+
 ## State-change audit (2026-11-28)
 
 A code read against the rule set "State changes without glitches or side effects" (claude-md-state-changes.md): every visible state change happens as specified, nothing visible, empty or in a wrong state for even a frame, prepare before show, side effects set and fully reset, robust input. Nothing was built or run; each finding says whether it was read in the code, derived from it, or guessed.
