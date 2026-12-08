@@ -84,6 +84,10 @@ struct GrabSettings {
 	// distance and lunge - and every hit on or by a held person. Off: nothing
 	// is read for it.
 	bool traceHeld = false;
+	// 4.31: how a held person is kept where it was grabbed (GrabHoldLogic.h):
+	// 0 as before (it drifts), 1 its own movement taken away in the engine,
+	// 2 put back on its spot before the picture is drawn.
+	UInt32 holdMode = 1;
 	// Flat (Nadi, 2026-10-28, "go A + B"): mashing the Block key wrenches the
 	// longest holder off - none more than StruggleGapSeconds apart, each
 	// costing StruggleFatigue; how many, StrugglePressesNeeded (0: off).

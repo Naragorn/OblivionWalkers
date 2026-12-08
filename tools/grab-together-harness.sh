@@ -16,6 +16,9 @@
 #   WALKERS_GRAB_KEYS="HandsOn=0" tools/grab-together-harness.sh people   the same without the hands laid on
 #
 # WALKERS_RUNNER_ARGS: more for the runner, e.g. "--record 2 --clothed".
+# WALKERS_DLL: the DLL under test (default build-linux/OblivionWalkers.dll) -
+# a copy kept elsewhere for a run before a change; it must be named
+# OblivionWalkers.dll (the runner copies it by its name).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 obvr="${OBVR_DIR:-$root/../OBVR}"
@@ -52,7 +55,7 @@ fi
 # session's run).
 # shellcheck disable=SC2086
 (cd "$obvr" && python3 tools/hand-script-run.py "$root/harness/grab-$1.txt" --headless --no-steamvr --parallel \
-	--plugin "$root/build-linux/OblivionWalkers.dll" --plugin "$ini" ${WALKERS_RUNNER_ARGS-} \
+	--plugin "${WALKERS_DLL:-$root/build-linux/OblivionWalkers.dll}" --plugin "$ini" ${WALKERS_RUNNER_ARGS-} \
 	--artifact-root "$root/artifacts/hand-script" 2>&1 | tee "$work/runner.txt") || true
 run="$(sed -n 's/^Run: //p' "$work/runner.txt" | tail -n 1)"
 game="$(sed -n 's/^- parallel: slot [0-9]* - its own game folder \([^ ]*\) .*/\1/p' "$work/runner.txt" | tail -n 1)"

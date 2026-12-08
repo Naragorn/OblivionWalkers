@@ -7266,6 +7266,57 @@ so it shows a held person fighting, not the drift; the town shows that.
 flags cleared the same way - not traced); 8 people held at once; flat; the
 headset.
 
+### 4.30 The swing that grabs ends at its hit (Nadi, 2026-12-07: "wenn er trifft und der würfel passt dann lassen wir am ende wenn der hit kam die anim stoppen und der grab ist an"; BUILT 2026-12-08, unit tests PASS, seen in the log of the town runs; not looked at in a film or the headset)
+
+Read first (pyffi, Oblivion - Meshes.bsa; the walkers' KFFZ lists in the ESP): only one of the zombie's attacks
+is a lunge - HandToHandAttackForwardPower carries it 123 units forward by its hit at 0.83 s, 139 by its end.
+Every other swing stands in place and leans 3 to 13 units at the hit. So the hit is no contact, and the short
+lunge of 4.26 stays for the gap that is left.
+
+When a walker's landed hit grabs (a person or the player), its swing is cut right there and the hold takes
+over: `CutSwing` (`src/GrabSwing.cpp`) is the engine's own `Actor::StopAttack` (0x005F8460) with an ease -
+`Animation::ClearGroup` (0x00470FC0) on the right and left arm's sections over 0.2 s (`kSwingEaseOutSeconds`,
+not tuned), then the process's action set to none. The grab's line says "its swing cut, action N".
+`[Grab] TraceHeld=1` now also writes each holder's tick (its action, its right arm's group, its idle).
+
+Seen 2026-12-08 in `grab-town` (three runs): 100 of 102 grabs "its swing cut" (two had no swing going), all
+runs PASS. **Not checked:** how the cut looks (no film), the player's grab, the headset.
+
+**Noted, not fixed:** `PlayIdle` (Grab.cpp) skips re-queueing when Animation +0x24 equals the idle; by
+tes4decomp's layout +0x24 is a sound bone, the playing idle is the AnimIdle at +0xCC. If so the hold is
+queued anew every second. Derived, not measured.
+
+### 4.31 Held means held, built two ways - `[Grab] HoldMode=1` (Nadi, 2026-12-07 "go A", 2026-12-08: "bau mal beide mit schalter damit ich ingame umschalten und beide testen kann"; BUILT 2026-12-08, harness PASS for both; the look in the game is Nadi's to compare)
+
+`HoldMode` (INI and LINK "Grab: how held people stay put", version 54, read live): **1** the engine way,
+**2** the picture way, **0** as before 4.31. `src/GrabHold.cpp`, decisions in `src/GrabHoldLogic.h`.
+
+- **1, in the engine.** Two places of the EXE, each taken only if it still reads as the engine's own, at the
+  first held person: Character's vtable slot of `Actor::Move` (0x00A6FE50, holding 0x005EFAE0) and
+  `HighProcess::Update`'s last call of `Actor::PickAnimations` (0x0063AD74 -> 0x005FCAB0). A held person's
+  step flags are cleared before its animation is picked; in Move its own step is zeroed, and what the
+  controller still gave way is taken back right there (`DirectSetPos` to the spot the hold took it on).
+- **2, before the picture.** In the world render's hook (4.26), before the hands are laid on: a held person
+  more than half a unit off its spot is put back. Its AI's steps are not touched.
+- One knocked down is left to the engine in both.
+
+**Measured 2026-12-08** (`grab-town`, one run a mode, `TraceHeld=1`; the "Hold: ... let go" lines):
+
+| mode | holds | farthest from the spot, median / worst | holds over 20 units | let-gos "hands out of reach" |
+| --- | --- | --- | --- | --- |
+| 0 (`20261208-121817-slot1`) | 25 | 41.3 / 131.2 | 20 | 8 of 38 |
+| 1 (`20261208-122624-slot1`) | 25 | 0.5 / 0.5 | 0 | 0 of 41 |
+| 2 (`20261208-121857-slot3`) | 13 | 0.5 / 0.5 | 0 | 0 of 21 |
+
+**What 4.29 had wrong.** Zeroing the person's own step alone did not hold it (`20261208-122250-slot1`:
+farthest still 16 to 105 units, all of it moved inside the engine's Move with the step at zero and the flags
+clear). So most of the drift is the character controller giving way to the walkers pressing on it, not the
+AI's steps; the pick's hook found step flags to clear in only a few holds. Mode 1 therefore takes that push
+back inside Move - 9 to 184 units a hold, well under a unit a tick.
+
+**Not checked:** how either looks (no film; whether mode 1 shakes as 4.29's tick pin did, whether mode 2's
+legs walk), the cost per frame, the player near a held person, flat, the headset.
+
 ## State-change audit (2026-11-28)
 
 A code read against the rule set "State changes without glitches or side effects" (claude-md-state-changes.md): every visible state change happens as specified, nothing visible, empty or in a wrong state for even a frame, prepare before show, side effects set and fully reset, robust input. Nothing was built or run; each finding says whether it was read in the code, derived from it, or guessed.

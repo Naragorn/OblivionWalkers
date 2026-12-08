@@ -40,7 +40,7 @@ inline constexpr const char* kLinkVersionVariable = "ini_version";
 // replacement categories, 2026-10-29), so a save of
 // the version before takes the plugin INI's values again - the new variable
 // would read 0 otherwise.
-inline constexpr double kLinkVersion = 53.0;  // 53: the grab's People and MaxHolders (4.25), 2026-12-01; 52: the necromancers' SiegeJoinPercent (decided 13), 2026-11-20; 51: the necromancers' fourteen (4.23 B), 2026-11-20; 50: ini_onboarding_show (4.24a), 2026-11-20; 49: [Walkers] Mode (ini_walkers_mode) added, [Daedra] Mode 0-2 (0 off, 1 enemies, 2 allies) and OnlyFromOblivionGates removed - the Daedra come only out of the gates, 2026-11-20; 48: [Invaders] named [Daedra], its variables ini_daedra_*, DaedraPercent named SharePercent and DaedraAfterMainQuest AfterMainQuest, 2026-11-20; 47: LegionDistance, the Daedric disguise's three and the marching weather's two (4.22 ideas 10, 7, 9), 2026-11-16; 46: the Daedra sieges' three, BanishSeconds and AfterMainQuest (4.22a steps 5a, 5b, 6), 2026-11-16; 45: the held dungeons' NewPlacesWithin (4.20.7a), 2026-11-16; 44: the boss guard's three (4.6c), 2026-11-16; 43: the invaders' OnlyFromOblivionGates and the gates' bands (4.22 step 3), 2026-11-16; 42: the invaders' three (4.22), 2026-11-15 - their Kind named Mode 2026-11-16; 41: the headshots' seven, the corpses' three and the camps' leash, 2026-11-15; 40: the held dungeons' WalkersOutsidePercent, 2026-11-14; 39: the six fractions in whole numbers (pace, night pace, city pull and the struggle's crowd in percent, the struggle's gap and the lunge in milliseconds), the grab's chance by 1 and the siege's counts from 5 - LINK's sliders cut every other value off, 2026-11-14; 38: the held dungeons' people 3 to 6 by default (a save's 4 to 8 replaced) and their beds, 2026-11-13; 37: the held dungeons' runner, 2026-11-13; 36: the held dungeons' journal and rumors, 2026-11-13; 35: the held dungeons' WalkersAtOnce, 2026-11-13; 34: the held dungeons' sixteen, 2026-11-13; 33: the refugee dungeons' OnlyChosen, 2026-11-13; 32: the slow aggression's calm time, 2026-11-11; 31: the gates' waiting three (4.11c), 2026-11-11; 30: EscortIntoCity, 2026-11-09; 29: the disguise's two, 2026-11-09; 28: OthersEndPercent, 2026-11-09; 27: the camps' things and the escort's five, 2026-11-08; 26: KeepQuestLists; 25: the slow aggression's level; 24: the slow aggression's time at random, fewest and most; 23: the slow aggression's three, 2026-11-08; 18: the nights' six (4.20.5); 19: the noise's three (4.20.2); 20: the camps' fifteen (4.20.6), 2026-11-05; 21: the camps' count (the dynamic camps); 22: the grab's shock sound, 2026-11-06
+inline constexpr double kLinkVersion = 54.0;  // 54: the grab's HoldMode (4.31), 2026-12-08; 53: the grab's People and MaxHolders (4.25), 2026-12-01; 52: the necromancers' SiegeJoinPercent (decided 13), 2026-11-20; 51: the necromancers' fourteen (4.23 B), 2026-11-20; 50: ini_onboarding_show (4.24a), 2026-11-20; 49: [Walkers] Mode (ini_walkers_mode) added, [Daedra] Mode 0-2 (0 off, 1 enemies, 2 allies) and OnlyFromOblivionGates removed - the Daedra come only out of the gates, 2026-11-20; 48: [Invaders] named [Daedra], its variables ini_daedra_*, DaedraPercent named SharePercent and DaedraAfterMainQuest AfterMainQuest, 2026-11-20; 47: LegionDistance, the Daedric disguise's three and the marching weather's two (4.22 ideas 10, 7, 9), 2026-11-16; 46: the Daedra sieges' three, BanishSeconds and AfterMainQuest (4.22a steps 5a, 5b, 6), 2026-11-16; 45: the held dungeons' NewPlacesWithin (4.20.7a), 2026-11-16; 44: the boss guard's three (4.6c), 2026-11-16; 43: the invaders' OnlyFromOblivionGates and the gates' bands (4.22 step 3), 2026-11-16; 42: the invaders' three (4.22), 2026-11-15 - their Kind named Mode 2026-11-16; 41: the headshots' seven, the corpses' three and the camps' leash, 2026-11-15; 40: the held dungeons' WalkersOutsidePercent, 2026-11-14; 39: the six fractions in whole numbers (pace, night pace, city pull and the struggle's crowd in percent, the struggle's gap and the lunge in milliseconds), the grab's chance by 1 and the siege's counts from 5 - LINK's sliders cut every other value off, 2026-11-14; 38: the held dungeons' people 3 to 6 by default (a save's 4 to 8 replaced) and their beds, 2026-11-13; 37: the held dungeons' runner, 2026-11-13; 36: the held dungeons' journal and rumors, 2026-11-13; 35: the held dungeons' WalkersAtOnce, 2026-11-13; 34: the held dungeons' sixteen, 2026-11-13; 33: the refugee dungeons' OnlyChosen, 2026-11-13; 32: the slow aggression's calm time, 2026-11-11; 31: the gates' waiting three (4.11c), 2026-11-11; 30: EscortIntoCity, 2026-11-09; 29: the disguise's two, 2026-11-09; 28: OthersEndPercent, 2026-11-09; 27: the camps' things and the escort's five, 2026-11-08; 26: KeepQuestLists; 25: the slow aggression's level; 24: the slow aggression's time at random, fewest and most; 23: the slow aggression's three, 2026-11-08; 18: the nights' six (4.20.5); 19: the noise's three (4.20.2); 20: the camps' fifteen (4.20.6), 2026-11-05; 21: the camps' count (the dynamic camps); 22: the grab's shock sound, 2026-11-06
 
 enum class LinkKind : UInt8 { Header, Toggle, Slider };
 
@@ -615,6 +615,9 @@ inline constexpr LinkSetting kLinkSettings[] = {
 	{"ini_grab_max_holders", "Grab: walkers holding at once",
 	 "How many walkers hold one person, you or anyone. The first two take the arms, the rest the body. Each bites on its own, so more holders kill faster and make breaking free harder.",
 	 LinkKind::Slider, 1, 4, 1, 0, false, LinkEffect::Live},
+	{"ini_grab_hold_mode", "Grab: how held people stay put",
+	 "How a grabbed person is kept in place. 1: they stand where they were grabbed. 2: they are put back there every moment, and their legs may keep walking. 0: the old way, they can drift off and slip out of the hands.",
+	 LinkKind::Slider, 0, 2, 1, 0, false, LinkEffect::Live},
 };
 inline constexpr UInt32 kLinkSettingCount = sizeof(kLinkSettings) / sizeof(kLinkSettings[0]);
 inline constexpr UInt32 kLinkCategoryFirst = 68;
@@ -849,6 +852,7 @@ inline double LinkValue(const RiseSettings& rise, const ReplaceSettings& replace
 		case 246: return rise.necro.siegeJoinPercent;
 		case 247: return rise.grab.people ? 1.0 : 0.0;
 		case 248: return rise.grab.maxHolders;
+		case 249: return rise.grab.holdMode;
 		default: return 0.0;
 	}
 }
@@ -1084,6 +1088,7 @@ inline bool SetLinkValue(RiseSettings& rise, ReplaceSettings& replace, UInt32 i,
 		case 246: rise.necro.siegeJoinPercent = whole; break;
 		case 247: rise.grab.people = on; break;
 		case 248: rise.grab.maxHolders = whole; break;
+		case 249: rise.grab.holdMode = whole; break;
 		default: return false;
 	}
 	return true;

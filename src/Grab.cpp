@@ -2,7 +2,9 @@
 #include "Grab.h"
 
 #include "Engine.h"
+#include "GrabHold.h"
 #include "GrabLunge.h"
+#include "GrabSwing.h"
 #include "GripIk.h"
 #include "Pose.h"
 #include "TorsoGripLogic.h"
@@ -562,14 +564,16 @@ void GrabPerson(const PendingHit& hit) {
 	const bool lunged = reach == Reach::Lunges &&
 	                    BeginHolderLunge(hit.attacker, by.x, by.y, moveBy, LungeTime(moveBy, g_settings->lungeSeconds),
 	                                     FloatAt(hit.attacker + kRefPositionOffset + 8));
+	// 4.30: the swing that landed ends where it hit; the hold takes over.
+	const SInt32 swing = CutSwing(hit.attacker, g_services.highProcess(hit.attacker));
 	const bool played = PlayIdle(hit.attacker, kHold);
 	if (g_peopleLines > 0) {
 		--g_peopleLines;
-		g_services.log("Grab: walker %08X holds %08X by the %s at %.0f %.0f (rolled %u of %u; the hold played: %d; "
-		               "%.0f units from its shoulder%s)%s; %u hold it, bites so far %u of %u",
+		g_services.log("Grab: walker %08X holds %08X by the %s at %.0f %.0f (rolled %u of %u; its swing %s %d; the "
+		               "hold played: %d; %.0f units from its shoulder%s)%s; %u hold it, bites so far %u of %u",
 		               walkerId, victimId, ArmName(arm), FloatAt(hit.target + kRefPositionOffset),
-		               FloatAt(hit.target + kRefPositionOffset + 4), roll, g_settings->chancePercent, played ? 1 : 0,
-		               distance, lunged ? ", lunging in" : (distance < 0.0f ? " - not known" : ""),
+		               FloatAt(hit.target + kRefPositionOffset + 4), roll, g_settings->chancePercent,
+		               IsSwing(swing) ? "cut, action" : "none, action", swing, played ? 1 : 0, distance, lunged ? ", lunging in" : (distance < 0.0f ? " - not known" : ""),
 		               v->essential ? " - essential" : "", v->g.count, v->g.bites, g_settings->bitesToDie);
 	}
 }
@@ -753,15 +757,18 @@ void HandleHit(const PendingHit& hit, UInt32 player) {
 			engine::DirectModAV2(player, kAvHealth, static_cast<int>(taken + 0.5f));
 			givenBack = true;
 		}
+		// 4.30: the swing that landed ends where it hit; the hold takes over.
+		const SInt32 swing = CutSwing(hit.attacker, g_services.highProcess(hit.attacker));
 		const bool played = PlayIdle(hit.attacker, kHold);
 		PlayShock(player);
 		UpdateNeeded(player);
 		Say(g_state.count >= 2 ? GrabSay::Rooted : GrabSay::Grabbed, arm, g_state.count);
 		g_services.log("Grab: the grabbing hit took %.1f health - given back: %d", taken, givenBack ? 1 : 0);
-		g_services.log("Grab: walker %08X holds the player's %s%s (it stood on the %s, rolled %u of %u; the hold "
-		               "played: %d; %.0f units from its shoulder%s); %u hold, the player %s; bites so far "
-		               "%u of %u",
-		               refId, ArmName(arm), arm == Arm::Body ? "" : " arm", ArmName(side), roll, g_settings->chancePercent, played ? 1 : 0, distance,
+		g_services.log("Grab: walker %08X holds the player's %s%s (it stood on the %s, rolled %u of %u; its swing %s "
+		               "%d; the hold played: %d; %.0f units from its shoulder%s); %u hold, the player %s; bites so "
+		               "far %u of %u",
+		               refId, ArmName(arm), arm == Arm::Body ? "" : " arm", ArmName(side), roll, g_settings->chancePercent,
+		               IsSwing(swing) ? "cut, action" : "none, action", swing, played ? 1 : 0, distance,
 		               lunged ? ", lunging in" : (distance < 0.0f ? " - not known" : ""),
 		               g_state.count, HoldName(HoldOf(g_state)), g_state.bites, g_settings->bitesToDie);
 		SendState();
@@ -1030,6 +1037,7 @@ bool BitePerson(HeldPerson& v, UInt32 victim, const GrabEvent& ev) {
 void StepPeople(float dt) {
 	++g_traceFrame;
 	g_traceClock += dt;
+	HoldBeginTick();
 	if (!g_settings->people && g_people.count > 0) {
 		while (g_people.count > 0) {
 			ReleasePerson(g_people.victims[0].refId, LetGo::SwitchedOff);
@@ -1086,6 +1094,12 @@ void StepPeople(float dt) {
 				*flags = HolderFlags(*flags);
 			}
 			KeepHolding(v.g.holders[i].refId, dt);
+			if (g_settings->traceHeld) {
+				TraceHolder(actor, process, victimId, IdleFor(actor, kHold), g_traceClock, g_traceFrame, g_services.log);
+			}
+		}
+		if (v.g.count > 0) {
+			HoldTick(victimId, victim);
 		}
 		const UInt32 process = v.g.count > 0 ? g_services.highProcess(victim) : 0;
 		if (g_settings->traceHeld && v.g.count > 0) {
@@ -1287,10 +1301,11 @@ void ConfigureGrab(const GrabSettings* settings, const GrabServices& services, o
 		listening = g_messaging->RegisterListener(pluginHandle, "OBSE", &OnObseMessage);
 	}
 	g_services.log("Grab: [Grab] People=%d MaxHolders=%u TestGrabHolders=%u TestPeopleGrabSeconds=%.1f HandsOn=%d "
-	               "TraceHeld=%d",
+	               "TraceHeld=%d HoldMode=%u",
 	               settings->people ? 1 : 0, settings->maxHolders, settings->testGrabHolders,
-	               settings->testPeopleGrabSeconds, settings->handsOn ? 1 : 0, settings->traceHeld ? 1 : 0);
+	               settings->testPeopleGrabSeconds, settings->handsOn ? 1 : 0, settings->traceHeld ? 1 : 0, settings->holdMode);
 	ConfigureGripIk(settings->handsOn, services.log);
+	ConfigureHold(settings, services.highProcess, services.log);
 	g_services.log("Grab: [Grab] Enabled=%d ChancePercent=%u BitesToDie=%u BiteSeconds=%.1f BiteHealthPercent=%u "
 	               "StruggleHits=%u TearFreeDistance=%.0f BiteResetSeconds=%.0f TestGrabSeconds=%.0f StrugglePresses=%u "
 	               "StruggleCrowdStep=%.2f StruggleCrowdMost=%.1f StruggleCrowdRadius=%.0f StruggleGapSeconds=%.1f "
@@ -1435,6 +1450,7 @@ void ResetGrabInGame() {
 	g_people = PeopleGrab{};
 	ResetGripIk();
 	ResetHolderLunges();
+	ResetHold();
 	g_testPeopleClock = 0.0f;
 	g_testTearClock = 0.0f;
 	g_hitCount = 0;

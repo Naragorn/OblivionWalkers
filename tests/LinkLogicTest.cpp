@@ -46,9 +46,9 @@ void TestTable() {
 		prefixed = prefixed && std::strncmp(kLinkSettings[i].var, "ini_", 4) == 0;
 		ranged = ranged && kLinkSettings[i].min < kLinkSettings[i].max;
 	}
-	Check(kLinkSettingCount == 249,
-	      "249 settings: the 26 agreed, NoLevelingXP, NoSkillGain, the grab's three, the struggle's four, the 31 "
-	      "advanced ones, the VR shake's two, the 45 replacement categories, 4.17's three, the siege's seven, the grab's reach and lunge, NoRiseInCities and RaiseAtHome, the night's six, the noise's three, the camps' fifteen, the camps' count, the grab's shock sound, the slow aggression's five, KeepQuestLists, the camps' things and the escort's five, OthersEndPercent, the disguise's two, EscortIntoCity, the gates' waiting three, the slow aggression's calm time, the dungeons' OnlyChosen, the held dungeons' sixteen, WalkersAtOnce, Journal, Rumors, MessengerHours, Beds and WalkersOutsidePercent, the headshots' seven, the corpses' three and the camps' LeashUnits, the Walkers switch and the Daedra's three, the gates' four bands', the boss guard's three, the held dungeons' NewPlacesWithin, the Daedra sieges' three, BanishSeconds and AfterMainQuest, LegionDistance, the Daedric disguise's three, the marching weather's two, the onboarding's Show, the necromancers' fifteen, the grab's People and MaxHolders - every INI setting but BandsMost, the boss words, Name, CampSpacingUnits, the corpses' LogSeconds, "
+	Check(kLinkSettingCount == 250,
+	      "250 settings: the 26 agreed, NoLevelingXP, NoSkillGain, the grab's three, the struggle's four, the 31 "
+	      "advanced ones, the VR shake's two, the 45 replacement categories, 4.17's three, the siege's seven, the grab's reach and lunge, NoRiseInCities and RaiseAtHome, the night's six, the noise's three, the camps' fifteen, the camps' count, the grab's shock sound, the slow aggression's five, KeepQuestLists, the camps' things and the escort's five, OthersEndPercent, the disguise's two, EscortIntoCity, the gates' waiting three, the slow aggression's calm time, the dungeons' OnlyChosen, the held dungeons' sixteen, WalkersAtOnce, Journal, Rumors, MessengerHours, Beds and WalkersOutsidePercent, the headshots' seven, the corpses' three and the camps' LeashUnits, the Walkers switch and the Daedra's three, the gates' four bands', the boss guard's three, the held dungeons' NewPlacesWithin, the Daedra sieges' three, BanishSeconds and AfterMainQuest, LegionDistance, the Daedric disguise's three, the marching weather's two, the onboarding's Show, the necromancers' fifteen, the grab's People and MaxHolders, the grab's HoldMode - every INI setting but BandsMost, the boss words, Name, CampSpacingUnits, the corpses' LogSeconds, "
 	      "StruggleControl, the necromancers' Teams, the lists and the test and proof switches");
 	bool categories = walkers::kLinkCategoryFirst == 68;
 	for (UInt32 k = 0; k < walkers::kReplaceCategoryCount; ++k) {
@@ -534,7 +534,7 @@ void TestFiles() {
 	          iniText.find("set Walkers.ini_speed_multiplier to 100\r\n") != std::string::npos &&
 	          iniText.find("set Walkers.ini_night_speed to 130\r\n") != std::string::npos,
 	      "the INI: a set line per setting, the plugin INI's values (LINK's defaults button)");
-	Check(iniText.find("set Walkers.ini_version to 53\r\n") != std::string::npos, "and the version last");
+	Check(iniText.find("set Walkers.ini_version to 54\r\n") != std::string::npos, "and the version last");
 	const UInt32 cfg = walkers::LinkCfgText(text, sizeof(text));
 	const std::string cfgText(text, cfg);
 	Check(cfg > 0 && cfgText.find("set LINK.cfg_setting_name to sv_Construct \"Walkers.ini_health_percent\"") !=
@@ -692,8 +692,14 @@ void TestGrabbedTogether() {
 	walkers::ReplaceSettings replace;
 	const int people = IndexOf("ini_grab_people");
 	const int holders = IndexOf("ini_grab_max_holders");
-	Check(people == 247 && holders == 248 && static_cast<UInt32>(holders) == kLinkSettingCount - 1,
-	      "247 and 248 at the table's end - no index before them moved");
+	const int holdMode = IndexOf("ini_grab_hold_mode");
+	Check(people == 247 && holders == 248 && holdMode == 249 && static_cast<UInt32>(holdMode) == kLinkSettingCount - 1,
+	      "247 to 249 at the table's end - no index before them moved");
+	Check(kLinkSettings[holdMode].kind == walkers::LinkKind::Slider && kLinkSettings[holdMode].min == 0 &&
+	          kLinkSettings[holdMode].max == 2 && kLinkSettings[holdMode].effect == walkers::LinkEffect::Live &&
+	          walkers::LinkValue(rise, replace, holdMode) == 1.0 && walkers::SetLinkValue(rise, replace, holdMode, 2.0) &&
+	          rise.grab.holdMode == 2,
+	      "HoldMode a slider 0 to 2, 1 by default, set from the menu, read live (4.31)");
 	bool header = false;
 	for (const walkers::LinkHeader& h : walkers::kLinkHeaders) {
 		header = header || (std::strcmp(h.title, "Grabbed - people and crowds") == 0 && h.before == 247);
@@ -852,7 +858,7 @@ void TestInvaders() {
 		live = live && kLinkSettings[i].effect == walkers::LinkEffect::Live;
 	}
 	Check(live, "all six read live");
-	Check(walkers::kLinkVersion == 53.0, "the version 53 (the grab's people and holders, 4.25, 2026-12-01)");
+	Check(walkers::kLinkVersion == 54.0, "the version 54 (the grab's HoldMode, 4.31, 2026-12-08)");
 }
 
 void TestPageTest() {

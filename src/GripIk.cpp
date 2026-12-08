@@ -1,5 +1,7 @@
 #include "GripIk.h"
 
+#include "GrabHold.h"
+
 #include "Engine.h"
 #include "Pose.h"
 #include "TorsoGripLogic.h"
@@ -533,6 +535,8 @@ void LogCost() {
 
 // The thunk's call: right before the world is drawn, on the game's thread.
 void __cdecl GripStep() {
+	// 4.31, mode 2: a held person is put back before the hands are laid on it.
+	PinHeldForPicture();
 	if (g_holdCount == 0 && g_table.used == 0) {
 		return;
 	}
