@@ -108,23 +108,30 @@ Like it? Buy me a coffee on Ko-fi: [ko-fi.com/somadb](https://ko-fi.com/somadb) 
 
 Nexus takes pictures as uploads and films as YouTube links, so each film has
 to go to YouTube first. `tools/nexus-shoot.sh <shot>` films a scene in the
-harness (the right eye of the VR view, 1280 wide); the pictures are frames of
-those films.
+harness (the right eye of the VR view, 1280 wide) and `tools/nexus-media.sh`
+cuts the pictures (1920x1080), the clips (mp4, 1280x720) and the GIFs out of
+those films into `artifacts/nexus/`. Filmed 2026-12-08 and 2026-12-09.
 
-| Part | Picture or film | Shot | State |
-| --- | --- | --- | --- |
-| Header | a horde before a city gate | `siege` | to film |
-| Walkers | four walkers hold the player (film, GIF) | grab-crowd, 2026-12-03 | there |
-| Walkers | a walker holds a bandit by the arm, by the shoulders (film, GIF) | grab-people, 2026-12-03 | there |
-| Walkers | bitten, down, up again (film) | grab-people, 2026-12-03 | there |
-| Daedra | a Daedra siege under the red sky, the guards out (film, pictures) | `daedra` | to film |
-| Daedra | Daedra and walkers at each other (film, picture) | `daedra`, from its mark "walkers" | to film |
-| Necromancers | his walkers come through the cave (film, picture) | `necro` | to film |
-| The living | a camp fights off walkers (film, pictures) | `camp` | to film |
-| The living | the guards at the gate (picture) | `siege` | to film |
-| The living | a Courier broadsheet (picture) | news-courier, flat | there |
-| You pick | the first box (picture) | `onboard` | to film |
-| Settings | the page in LINK (picture) | `link` | to film |
+| Part | Picture or film | File in `artifacts/nexus/` |
+| --- | --- | --- |
+| Header | the horde on the bridge before Anvil's Castle Gate, in the rain | `siege-horde.jpg`, `siege-bridge.jpg` |
+| Walkers | the siege: the horde comes, the guards fight at the gate (film, GIF) | `siege.mp4`, `siege.gif` |
+| Walkers | four walkers hold the player; a walker holds a bandit; bitten, down, up again (films, GIFs) | the grab films of 2026-12-03 (`artifacts/nexus-demo/`) |
+| Daedra | storm atronachs before the gate, the guards out | `daedra-gate.jpg`, `daedra-atronachs.jpg` |
+| Daedra | atronachs, guards and walkers at each other | `daedra-threeway.jpg`, `daedra-walkers.jpg` |
+| Daedra | a Daedroth on the bridge | `daedra-daedroth.jpg` |
+| Daedra | the Daedra siege, then walkers among them (film, GIF) | `daedra.mp4`, `daedra.gif` |
+| Necromancers | the necromancer in his cave | `necro-necromancer.jpg`, `necro-hall.jpg` |
+| Necromancers | his walkers around the player (picture, film, GIF) | `necro-walkers.jpg`, `necro-cave.jpg`, `necro.mp4`, `necro.gif` |
+| The living | the guards at the gate, an archer on the bridge | `siege-gate.jpg`, `siege-guards.jpg`, `siege-archer.jpg` |
+| The living | refugees at their camp (pictures, film, GIF) | `camp-refugees.jpg`, `camp-tent.jpg`, `camp.mp4`, `camp.gif` |
+| The living | a Courier broadsheet | news-courier, flat (`artifacts/nexus-demo/`) |
+| You pick | the first box | `onboarding.png` |
+| Settings | the page in LINK | `link-settings.png` |
+
+Not in the pictures: a Dremora leading a band, the red sky (off by default;
+the filmed siege had a grey one), a camp while it is attacked (the film has
+the camp after its attack), the necromancer's chest.
 
 ## Files
 

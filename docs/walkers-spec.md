@@ -4209,6 +4209,21 @@ roster line's counts.
 
 ## 7a. Open bugs
 
+- **OPEN 2026-12-09 - a necromancer's frost kills his own walkers.** Seen
+  filming the Nexus page (harness/nexus-necro.txt, run 20261209-122109: the
+  player, untouchable and seen, set among the twelve walkers of Toadstool
+  Hollow): all twelve ended within some ten seconds, "killer FF000FC9" - the
+  necromancer himself ("Magic hit: effect FRDG on ..."). Before it the slow
+  aggression roused walkers near him ("its time near FF000FC9 ran out") and
+  the teams told them to let go of him. Not known: whether his spells were
+  aimed at the player and caught the walkers, or at the walkers that had
+  turned on him. With the player unseen (chameleon 100, run 20261209-123344)
+  nobody fell. Not fixed.
+- **OPEN 2026-12-09 - the game ended without a crash report, twice.** Both
+  in harness slots, headless, filmed 1280 wide, some 20 s after a fight
+  began: the Daedra siege at level 20 (run 20261208-162802) and a camp's
+  attack (run 20261209-121844). CrashLogger.log empty, nothing in OBVR.log;
+  the same scenarios ran through the next time. Cause unknown.
 - **FIX BUILT 2026-11-14, ESP not yet deployed - the held dungeons' rumors
   never set a marker** (Nadi, Windows: "das gerücht kam oft aber kein map
   marker"). Cause, read off the ESP and Oblivion.esm: the rumor INFOs lacked

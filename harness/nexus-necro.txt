@@ -1,0 +1,60 @@
+# The Nexus page's film of a necromancer's place (tools/nexus-shoot.sh
+# necro; docs/nexus.md "Media"): Toadstool Hollow held by one necromancer
+# with twelve walkers; the player, untouchable and unseen, is set among
+# them at "a0" and further into the hall at "b0" (offsets from 00014F32,
+# the ref the dungeon's walkers are put by). The cave is lit for the film:
+# the console's tlb and a torch (Torch02). Seen, the necromancer's frost
+# ended his own walkers within seconds (docs/walkers-spec.md 7a).
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Performance Enabled=0
+ini SelfCheck ShowPanel=0
+console-at ready tgm
+console-at ready set timescale to 0
+console-at ready set gamehour to 12
+console-at ready fw 00038EEE
+console-at ready player.setav chameleon 100
+console-at inside coc ToadstoolHollow
+console-at a0 player.moveto 00014F32 550 -100 60
+console-at a0 tlb
+console-at a0 player.additem 0002CF9F 1
+console-at a0 player.equipitem 0002CF9F
+console-at b0 player.moveto 00014F32 800 -100 40
+
+expect HandScript: finished
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 8
+mark inside
+wait 14
+head yaw 0
+mark a0
+wait 9
+head yaw 90
+mark a90
+wait 9
+head yaw 180
+mark a180
+wait 9
+head yaw 270
+mark a270
+wait 9
+head yaw 0
+mark b0
+wait 9
+head yaw 90
+mark b90
+wait 9
+head yaw 180
+mark b180
+wait 9
+head yaw 270
+mark b270
+wait 9
+mark end
+wait 1

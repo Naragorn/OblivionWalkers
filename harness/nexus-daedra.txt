@@ -1,0 +1,58 @@
+# The Nexus page's film of the Daedra (tools/nexus-shoot.sh daedra;
+# docs/nexus.md "Media"): a Daedra siege before Anvil's Castle Gate, the
+# player at level 20 so that more than scamps come, the gate guards out
+# against it; at "walkers" ten walkers are put among them ([Daedra] Mode=1:
+# at war). No weather forced, so [Daedra] MarchWeather's sky stays (grey in
+# the run of 2026-12-09). The head turns a quarter every 9 s.
+
+ini Hands Enabled=1
+ini Debug GripTrace=0
+ini Performance Enabled=0
+ini SelfCheck ShowPanel=0
+console-at ready tgm
+console-at ready player.setlevel 20
+console-at ready set timescale to 0
+console-at ready set gamehour to 12
+console-at ready player.setav chameleon 100
+console-at visit player.moveto 00006FBA 0 -700 0
+console-at walkers player.placeatme {form:OblivionWalkers.esp:801} 10 400 0
+
+expect HandScript: finished
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 8
+mark visit
+wait 18
+head yaw 0
+mark a0
+wait 9
+head yaw 90
+mark a90
+wait 9
+head yaw 180
+mark a180
+wait 9
+head yaw 270
+mark a270
+wait 9
+head yaw 0
+mark walkers
+wait 9
+head yaw 0
+mark b0
+wait 9
+head yaw 90
+mark b90
+wait 9
+head yaw 180
+mark b180
+wait 9
+head yaw 270
+mark b270
+wait 9
+mark end
+wait 1
