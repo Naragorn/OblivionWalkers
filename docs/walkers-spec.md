@@ -5103,7 +5103,7 @@ Building B:
 4.17 waits for OBVR's decapitation (Nadi, 2026-10-26: "4.17 erst wenn obvr
 decapitation kann") - not even the power-attack rule before it.
 
-### 8a. Ports to other games (Nadi, 2026-11-15; planned, not started)
+### 8a. Ports to other games (Nadi, 2026-11-15; planned, not started; Fallout 4 planned 2026-12-10, 8a.1)
 
 The walkers' part of the mod (the zombies - not the Daedra of 4.22) is to
 be ported to other Bethesda games some day, in this order:
@@ -5118,6 +5118,102 @@ xNVSE), which of the process-free logic units (`*Logic.h`) carry over as they
 are and which engine reads must be found again per game, and what replaces
 LINK there - each to be read off the game before its port is planned, with
 its cost.
+
+#### 8a.1 Fallout 4 - what goes over (decided with Nadi 2026-12-10; plan, nothing built, nothing read off Fallout 4 yet)
+
+Nadi, 2026-12-09: "Diese oblivion mod nach fallout 4 porten statt den
+zombies dann halt die feral ghouls. Keine daedra oder necromancer. Dafür
+vll raider statt daedra." 2026-12-10, on the three questions asked:
+"1 beides 2 beides 3 raider ersetzen daedra" - flat **and** VR, old-gen
+**and** next-gen, and the raiders take the Daedra's place (4.22), not a
+foe beside them.
+
+**Decided:**
+
+- The walkers become **feral ghouls**. The Daedra (4.22, 4.22a) become
+  **raiders**, with the Daedra's role: bands out of places of their own,
+  marching on the towns, sieges, camp attacks. The necromancers (4.23) do
+  not go over, nor anything only the Daedra have that raiders do not
+  (5b's banishing and loot pile: a raider leaves a body with its gear).
+- Three executables, one source: Fallout4.exe old-gen (1.10.163),
+  Fallout4.exe next-gen (1.10.984 and the later 1.11 updates),
+  Fallout4VR.exe (1.2.72). F4SE for the first two, F4SEVR for the third.
+  One DLL per executable or one DLL that tells them apart at load -
+  to be decided with the library (step 0).
+
+**What carries over, as it is in the repository today** (counted
+2026-12-09): the `src/*Logic.h` units, 16436 lines, pure functions
+without engine reads, with their tests - the rise's timing, hordes,
+bands, sieges, camps, dungeons, grab, noise, night, disguise, infection,
+INI and LINK tables. Some name Oblivion's forms and categories and need
+their Fallout counterparts. The engine side, 18793 lines in 24 `src/*.cpp`
+(49 files in `src/` hold fixed Oblivion.exe addresses), is written anew:
+64-bit, another engine, other offsets. `tools/esp-write.py` writes
+Oblivion's record format; Fallout 4's (form version 131, LVLN instead of
+LVLC, keywords) needs a writer of its own.
+
+**Oblivion -> Fallout 4, feature by feature** (unverified until read off
+Fallout4.esm and the EXE; each line is a question for step 0 or the
+feature's own step):
+
+| Oblivion | Fallout 4 | note |
+|---|---|---|
+| xOBSE, opcode base, co-save | F4SE / F4SEVR, its serialization interface | the co-save's records ('BAND', 'PLAC', 'PILE' ...) carry over as formats |
+| fixed EXE addresses | CommonLibF4 with the Address Library (old-gen, next-gen) and the VR address library | whether one CommonLibF4 fork builds all three targets: to be checked, step 0 |
+| LINK (4.18) | MCM (Mod Configuration Menu); `[Walkers]` INI as now | whether MCM runs in Fallout 4 VR: to be checked; without it the INI alone in VR |
+| the game's zombies (4.24 Mode 1) | the game's feral ghouls (FeralGhoulRace and its leveled lists) | Mode 1: the ferals get the walker rules |
+| spawn replacement (4.6, 4.6a) | the leveled NPC lists (LVLN): raiders, gunners, super mutants, animals as categories | `tools/esm-spawns.py` again over Fallout4.esm and the DLCs |
+| the dead rise (4.1) | a dead human gets up as a feral | the hard part, as in Oblivion: a race swap on a corpse (ferals have a body, skeleton and animations of their own). Fallback: a feral placed at the corpse, the corpse gone. The game's own lying ferals that get up (ambush) may give the get-up for free - to be read |
+| headshots only, a lost head (4.10, 4.17) | Fallout's body parts and dismemberment (BGSBodyPartData) | probably simpler than Oblivion and in flat without OBVR - to be read |
+| walk, slow aggression, nights, noise (4.4, 4.21, 4.20.2, 4.20.5) | the same, on Fallout's actor process | ferals run by nature; Walk=1 changes their character - Nadi to decide the default |
+| infection (4.14) | a bite that ends in ghoulification, radiation as its sign | design open |
+| grab (4.19, 4.25-4.31) | flat: the game's own; VR: the hands through FRIK, as OBVR in Oblivion | the VR side is the costliest single item |
+| walker blood disguise (4.20.1) | the same | |
+| hordes, gates, sieges (4.11-4.12) | settlements, Diamond City, Goodneighbor, Bunker Hill, Covenant | no walled cities with gates; the "gate" is a town's entrance or a settlement's edge. The game's own settlement attacks are a second model to follow or to stay clear of |
+| gate guards (4.11b) | the town's guards (Diamond City Security, the Neighborhood Watch), the settlers | |
+| avoid chapels (4.7) | - | no counterpart named yet; won't port unless one is found |
+| survivors' camps, refugees in dungeons (4.20.6, 4.20.7) | settlements, and refugees holding a vault, a factory or a subway station | |
+| Black Horse Courier (4.9) | Diamond City Radio's news, or "Publick Occurrences" | radio wants voiced lines - text first |
+| Daedra out of Oblivion gates (4.22) | raiders out of raider hideouts | below |
+| Daedra Mode 2 (allies of the walkers) | - | raiders and ferals allied makes no sense; Mode 2 does not go over, `[Raiders] Mode` 0 off / 1 at war with the ferals |
+| a band's Dremora leader two ranks above (4.22) | a raider boss (the lists' boss entries) | his fall breaks up the band, as now |
+| the harness (OBVR's) | none yet | a test path for Fallout 4 is part of step 0 |
+
+**Raiders in the Daedra's place.** Where the Daedra open gates, the
+raiders have hideouts: the game's raider locations (Corvega, the
+Lexington and Concord gangs and the like - to be listed off the map
+markers and encounter zones, as `tools/oblivion-gates.py` did for the
+gates). "Open" becomes "held": a hideout the player has not cleared
+sends bands (`BandLogic.h` unchanged: a band per held place, then every
+`BandEveryHours`, far bands as numbers, near ones placed), a cleared one
+ends its bands as a closed gate does. Bands march on the nearest town or
+settlement and raise its siege chance (4.22 step 3). The game's own
+raiders stay as they are; only the plugin's raiders are bands.
+`EverywhereUntilGatesOpen` has no counterpart (raiders are there from
+the start) and goes.
+
+**Steps:**
+
+0. Read Fallout 4: the library for all three targets, F4SE's interfaces
+   (tasks, events, serialization), how a death is heard, how a corpse is
+   brought back (the engine's resurrect), the leveled lists in memory,
+   the feral race, the record format for the ESP. A test path in place of
+   OBVR's harness. Nothing is built before this is read.
+1. The ferals: Mode 1 (the game's ferals with the walker rules: walk,
+   health, no loot, headshots) and the spawn replacement.
+2. The rise (4.1) and the end by the head (4.17).
+3. Hordes, towns, sieges, guards.
+4. The raiders: hideouts, bands, leader, sieges.
+5. Camps, refugees, news, infection, disguise, noise, nights.
+6. VR: the grab through FRIK, the headshots by the hit's place.
+7. MCM.
+
+Flat and VR, old-gen and next-gen from step 0 on: each step is done when
+it runs on all three (VR's own parts in 6).
+
+**Open, for Nadi:** whether ferals walk by default (they run in the
+game); what the infection does to the player; MCM or the INI alone in VR
+if MCM does not run there; the mod's name ("Walkers" or one of its own).
 
 ## 9. Sources
 
