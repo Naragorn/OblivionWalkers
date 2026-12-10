@@ -5177,11 +5177,12 @@ feature's own step):
 | LINK (4.18) | MCM (Mod Configuration Menu) in flat and VR; the INI as now | Nadi, 2026-12-10: MCM is there in VR too ("mcm gibts da auch") - its VR build to be named in step 0 |
 | the game's zombies (4.24 Mode 1) | the game's hostile ghouls, every variant (their races and leveled lists, the DLCs' included) | Mode 1: they get the walker rules |
 | spawn replacement (4.6, 4.6a) | the leveled NPC lists (LVLN): raiders, gunners, super mutants, animals as categories | `tools/esm-spawns.py` again over Fallout4.esm and the DLCs |
-| the dead rise (4.1) | a dead person gets up as a ghoul | the hard part, as in Oblivion: a race swap on a corpse (the ghouls have a body, skeleton and animations of their own). Which kind a person becomes: a pick among the ghoul kinds switched on (by level, as the game's lists do), to be decided. Fallback: a ghoul placed at the corpse, the corpse gone. The game's own lying ghouls that get up (ambush) may give the get-up for free - to be read |
+| the dead rise (4.1) | a dead person gets up as a ghoul | the hard part, as in Oblivion: a race swap on a corpse (the ghouls have a body, skeleton and animations of their own). A person becomes a standard ghoul (Nadi, 2026-12-10: "Standard ghoul"); a switch, default off, makes it a pick among the ghoul kinds switched on, by level as the game's lists do. Fallback: a ghoul placed at the corpse, the corpse gone. The game's own lying ghouls that get up (ambush) may give the get-up for free - to be read |
 | headshots only, a lost head (4.10, 4.17) | Fallout's body parts and dismemberment (BGSBodyPartData) | probably simpler than Oblivion and in flat without OBVR - to be read |
 | walk, slow aggression, nights, noise (4.4, 4.21, 4.20.2, 4.20.5) | the same, on Fallout's actor process | ghouls run by nature; they walk by default, `Walk=1` (Nadi, 2026-12-10: "ja default an") |
 | infection (4.14) | a bite that ends in ghoulification, radiation as its sign | later, not a priority (Nadi, 2026-12-10); design open |
 | grab (4.19, 4.25-4.31) | flat: the game's own; VR: the hands through FRIK, as OBVR in Oblivion | the VR side is the costliest single item |
+| walkers by name (4.2) | the ghouls renamed "Walker", `RenameToWalker=1` default on (Nadi, 2026-12-10: "renamed die mod ghoul zu walker default an") | |
 | walker blood disguise (4.20.1) | the same | |
 | hordes, gates, sieges (4.11-4.12) | settlements, Diamond City, Goodneighbor, Bunker Hill, Covenant | no walled cities with gates; the "gate" is a town's entrance or a settlement's edge. The game's own settlement attacks are a second model to follow or to stay clear of |
 | gate guards (4.11b) | the town's guards (Diamond City Security, the Neighborhood Watch), the settlers | |
@@ -5230,8 +5231,13 @@ erstmal nicht das Feature mit prio 3 jo aber mcm gibts da auch 4
 walkers"): the ghouls walk by default; the infection comes later, not
 a priority; MCM in VR too; the mod keeps the name **Walkers**.
 
-**Open, for Nadi:** which ghoul kind a risen person becomes; what the
-infection does to the player (when it comes).
+Nadi, 2026-12-10, after: "Standard ghoul. Dein Vorschlag default off.
+Außerdem renamed die mod ghoul zu walker default an" - a risen person is
+a standard ghoul, the pick by level a switch defaulting off; the ghouls
+are named "Walker" by default.
+
+**Open, for Nadi:** what the infection does to the player (when it
+comes).
 
 ## 9. Sources
 
