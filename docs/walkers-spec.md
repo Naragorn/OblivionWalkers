@@ -5119,7 +5119,7 @@ are and which engine reads must be found again per game, and what replaces
 LINK there - each to be read off the game before its port is planned, with
 its cost.
 
-#### 8a.1 Fallout 4 - what goes over (decided with Nadi 2026-12-10; plan, nothing built, nothing read off Fallout 4 yet)
+#### 8a.1 Fallout 4 - what goes over (decided with Nadi 2026-12-10, the ghouls widened the same day; plan, nothing built, nothing read off Fallout 4 yet)
 
 Nadi, 2026-12-09: "Diese oblivion mod nach fallout 4 porten statt den
 zombies dann halt die feral ghouls. Keine daedra oder necromancer. Dafür
@@ -5130,7 +5130,16 @@ foe beside them.
 
 **Decided:**
 
-- The walkers become **feral ghouls**. The Daedra (4.22, 4.22a) become
+- The walkers become **the game's ghouls** - whatever Fallout 4 and its
+  DLCs have as hostile ghouls, not one race alone (Nadi, 2026-12-10:
+  "es müssen nicht feral ghouls sein sondern was das game halt als
+  ghouls hat"): the feral ghouls in all their variants (glowing,
+  charred, withered, rotting, legendary and the like, Far Harbor's and
+  Nuka-World's included), to be listed off Fallout4.esm and the DLC
+  masters by race and keyword, as `CategoryLogic.h` lists Oblivion's
+  undead. The game's sane ghouls (Hancock, Daisy, the ghoul settlers)
+  are people, not walkers: they stay as they are and, dead, rise like
+  any other person. The Daedra (4.22, 4.22a) become
   **raiders**, with the Daedra's role: bands out of places of their own,
   marching on the towns, sieges, camp attacks. The necromancers (4.23) do
   not go over, nor anything only the Daedra have that raiders do not
@@ -5161,11 +5170,11 @@ feature's own step):
 | xOBSE, opcode base, co-save | F4SE / F4SEVR, its serialization interface | the co-save's records ('BAND', 'PLAC', 'PILE' ...) carry over as formats |
 | fixed EXE addresses | CommonLibF4 with the Address Library (old-gen, next-gen) and the VR address library | whether one CommonLibF4 fork builds all three targets: to be checked, step 0 |
 | LINK (4.18) | MCM (Mod Configuration Menu); `[Walkers]` INI as now | whether MCM runs in Fallout 4 VR: to be checked; without it the INI alone in VR |
-| the game's zombies (4.24 Mode 1) | the game's feral ghouls (FeralGhoulRace and its leveled lists) | Mode 1: the ferals get the walker rules |
+| the game's zombies (4.24 Mode 1) | the game's hostile ghouls, every variant (their races and leveled lists, the DLCs' included) | Mode 1: they get the walker rules |
 | spawn replacement (4.6, 4.6a) | the leveled NPC lists (LVLN): raiders, gunners, super mutants, animals as categories | `tools/esm-spawns.py` again over Fallout4.esm and the DLCs |
-| the dead rise (4.1) | a dead human gets up as a feral | the hard part, as in Oblivion: a race swap on a corpse (ferals have a body, skeleton and animations of their own). Fallback: a feral placed at the corpse, the corpse gone. The game's own lying ferals that get up (ambush) may give the get-up for free - to be read |
+| the dead rise (4.1) | a dead person gets up as a ghoul | the hard part, as in Oblivion: a race swap on a corpse (the ghouls have a body, skeleton and animations of their own). Which variant a person becomes: a pick among the game's ghouls (by level, as the game's lists do), to be decided. Fallback: a ghoul placed at the corpse, the corpse gone. The game's own lying ghouls that get up (ambush) may give the get-up for free - to be read |
 | headshots only, a lost head (4.10, 4.17) | Fallout's body parts and dismemberment (BGSBodyPartData) | probably simpler than Oblivion and in flat without OBVR - to be read |
-| walk, slow aggression, nights, noise (4.4, 4.21, 4.20.2, 4.20.5) | the same, on Fallout's actor process | ferals run by nature; Walk=1 changes their character - Nadi to decide the default |
+| walk, slow aggression, nights, noise (4.4, 4.21, 4.20.2, 4.20.5) | the same, on Fallout's actor process | ghouls run by nature; Walk=1 changes their character - Nadi to decide the default |
 | infection (4.14) | a bite that ends in ghoulification, radiation as its sign | design open |
 | grab (4.19, 4.25-4.31) | flat: the game's own; VR: the hands through FRIK, as OBVR in Oblivion | the VR side is the costliest single item |
 | walker blood disguise (4.20.1) | the same | |
@@ -5175,7 +5184,7 @@ feature's own step):
 | survivors' camps, refugees in dungeons (4.20.6, 4.20.7) | settlements, and refugees holding a vault, a factory or a subway station | |
 | Black Horse Courier (4.9) | Diamond City Radio's news, or "Publick Occurrences" | radio wants voiced lines - text first |
 | Daedra out of Oblivion gates (4.22) | raiders out of raider hideouts | below |
-| Daedra Mode 2 (allies of the walkers) | - | raiders and ferals allied makes no sense; Mode 2 does not go over, `[Raiders] Mode` 0 off / 1 at war with the ferals |
+| Daedra Mode 2 (allies of the walkers) | - | raiders and ghouls allied makes no sense; Mode 2 does not go over, `[Raiders] Mode` 0 off / 1 at war with the ghouls |
 | a band's Dremora leader two ranks above (4.22) | a raider boss (the lists' boss entries) | his fall breaks up the band, as now |
 | the harness (OBVR's) | none yet | a test path for Fallout 4 is part of step 0 |
 
@@ -5197,9 +5206,9 @@ the start) and goes.
 0. Read Fallout 4: the library for all three targets, F4SE's interfaces
    (tasks, events, serialization), how a death is heard, how a corpse is
    brought back (the engine's resurrect), the leveled lists in memory,
-   the feral race, the record format for the ESP. A test path in place of
+   the ghouls' races and lists (every variant, DLCs included), the record format for the ESP. A test path in place of
    OBVR's harness. Nothing is built before this is read.
-1. The ferals: Mode 1 (the game's ferals with the walker rules: walk,
+1. The ghouls: Mode 1 (the game's ghouls with the walker rules: walk,
    health, no loot, headshots) and the spawn replacement.
 2. The rise (4.1) and the end by the head (4.17).
 3. Hordes, towns, sieges, guards.
@@ -5211,7 +5220,7 @@ the start) and goes.
 Flat and VR, old-gen and next-gen from step 0 on: each step is done when
 it runs on all three (VR's own parts in 6).
 
-**Open, for Nadi:** whether ferals walk by default (they run in the
+**Open, for Nadi:** whether ghouls walk by default (they run in the
 game); what the infection does to the player; MCM or the INI alone in VR
 if MCM does not run there; the mod's name ("Walkers" or one of its own).
 
