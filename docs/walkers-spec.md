@@ -5207,6 +5207,59 @@ raiders stay as they are; only the plugin's raiders are bands.
 `EverywhereUntilGatesOpen` has no counterpart (raiders are there from
 the start) and goes.
 
+**Step 0, the public part - read 2026-12-10** (web pages only, nothing
+read off the game; Nadi: "nur analyse", then "alles in die specs"). No
+page showed a commit or release date; the counts are the pages' commit
+counts that day.
+
+- **No one DLL for all three.** The forks of CommonLibF4:
+  - LucaDotGit/CommonLibF4 (21 commits; CMake, vcpkg, MSVC or clang-cl,
+    C++23): "Old-Gen (OG; v1.10.163.0), Next-Gen (NG; v1.10.984.0) and
+    Anniversary Edition (AE; v1.11.240.0+)" from one build; no VR ("For
+    more information about VR development, see alandtse's build").
+  - alandtse/CommonLibF4 (784 commits; CMake, vcpkg, xmake.lua present):
+    flat and VR builds, one DLL for several versions as its aim, but "NG
+    support is early stages".
+  - Dear-Modding-FO4/commonlibf4 (1602 commits, from libxse; xmake 3,
+    C++23): one DLL for OG, NG and AE according to a pull request of
+    another project (Jolley71717/F4Multiplayer #228: "COMMONLIB_RUNTIMECOUNT=3",
+    the runtime chosen at load); its README names no versions and no VR.
+  - G-A-R-D-E-N/CommonLibF4VR (852 commits): VR first; "Multi-targetting
+    while VR speciffic fixes is hard and not worth it at this point".
+  - **Derived:** two DLLs from one source - one for flat (OG, NG, AE) on an
+    all-versions fork, one for VR on a VR fork - sharing every
+    `*Logic.h`; the engine side split where the two libraries differ.
+    Which flat fork: to be chosen by building a probe plugin on each.
+- **Addresses:** the Address Library for F4SE Plugins (Nexus 47327) for
+  flat, next-gen included (its exact AE files to be checked against the
+  game's version); the VR Address Library (alandtse/fallout_vr_address_library,
+  CSVs mapping flat to VR addresses; its Nexus page marked alpha) for VR.
+- **MCM in VR:** not confirmed on the web. MCM's page (Nexus 21497) has
+  no VR download; a comment there points to an unofficial "MCM_VR" zip on
+  Discord, a forum thread reports the menu not showing in VR. Nadi says
+  MCM is there in VR - the build Nadi uses is to be named.
+- **FRIK (rollingrock/Fallout-4-VR-Body), VR only:** a public C ABI for
+  other F4SE plugins (`FRIKAPI_V2_GetApi`, header `src/api/FRIKApiV2.h`,
+  no linking): `setHandWorldTransform` takes over a hand's place (FRIK's
+  arm solve then, released by clearing it), `setHandPose` /
+  `setHandPoseCustom` the fingers, `getArmChain`, bone and tracked-hand
+  transforms, `registerFrameCallback` at named points of FRIK's frame,
+  `setWeaponNodeParentHand`. No call that fixes a hand to another
+  object: the grab's hand is set every frame by the plugin, as with
+  OBVR today (4.26). The header itself not read.
+- **Not done, needs the game** (no Fallout 4 in the cloud container, no
+  computer attached): the ghouls' races, kinds and lists in Fallout4.esm
+  and the DLC masters; how a death is heard and a corpse raised; the
+  record format for the ESP; the test path.
+
+Sources: github.com/LucaDotGit/CommonLibF4, github.com/alandtse/CommonLibF4,
+github.com/Dear-Modding-FO4/commonlibf4, github.com/G-A-R-D-E-N/CommonLibF4VR,
+github.com/Jolley71717/F4Multiplayer/pull/228,
+github.com/alandtse/fallout_vr_address_library,
+github.com/rollingrock/Fallout-4-VR-Body (docs/frik-api-v2.md),
+nexusmods.com/fallout4/mods/21497, nexusmods.com/fallout4/mods/47327,
+forums.nexusmods.com/topic/13469122-fallout-4-add-ond-menu.
+
 **Steps:**
 
 0. Read Fallout 4: the library for all three targets, F4SE's interfaces
