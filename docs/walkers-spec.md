@@ -5456,7 +5456,7 @@ before the shadows' instruction, CellEvictionSpread's call patch at
 0x0040D8D8 ends a byte before the distances').
 
 Seen in the game, light slot runs beside other load (function only):
-`harness/crowd-complex.txt` 18:17 and 18:36 PASS - 60 walkers placed, the hook in
+`harness/crowd-complex.txt` 18:17 and 18:30 PASS - 60 walkers placed, the hook in
 ("it went to 004F5DB0, the engine's own"), 21 places written (22 since the step count has its place), complex in
 every frame; 35 walkers went down and 32 were up again by the end, 58 to 60
 on the lists throughout. `harness/gate-guards-21.txt` 18:20 PASS with the
