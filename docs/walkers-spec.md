@@ -5525,9 +5525,18 @@ What it says (M the numbers, D the reading):
   Distances alone nothing.
 - Not measured: Avoidance alone. `avoid-1` ended without a crash report
   42 s in (the silent end of 7a, now with the sound on), `avoid-2` crashed
-  when the last 100 walkers were placed - a call through null with
-  0x0077AD25 on top of the stack, a place OBNG's TextureLockSkip works at;
-  passed to the OBNG session. Neither is tied to the avoid boxes by
+  when the last 100 walkers were placed - a call through null behind
+  0x0077AD1C (`mov eax,[esi]; mov edx,[eax+4]; mov ecx,esi; call edx`, the
+  return address 0x0077AD25 on top of the stack): the renderer preparing a
+  drawn body part's texture whose pointer was no object (0x1604F86F, odd).
+  The OBNG session read it (`../OBNG/knowledge/complex-scene-switch.md`):
+  nothing is patched there, and the game's own way makes the same call; the
+  texture sat in a skinned shape's Lighting30ShaderProperty. Who put it
+  there is not known. Walkers writes no texture and no shader property and
+  has no thread of its own; the last thing it did before the crash was a
+  rise - the person-looking walker FF001244 (base 2B000945) placed on the
+  corpse FF000F8D of the spot's camp and killed there (Swap lines), 100
+  walkers placed right after. Neither end is tied to the avoid boxes by
   anything shown; the first defaults had them off in five runs that ended.
 - Not measured either: the gate with the feature on (`g-off-1`, the feature
   off, 2 194 frames in 100 s against `dsoal-1`'s 2 494 between the same
