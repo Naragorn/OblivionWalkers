@@ -5536,7 +5536,13 @@ What it says (M the numbers, D the reading):
   has no thread of its own; the last thing it did before the crash was a
   rise - the person-looking walker FF001244 (base 2B000945) placed on the
   corpse FF000F8D of the spot's camp and killed there (Swap lines), 100
-  walkers placed right after. Neither end is tied to the avoid boxes by
+  walkers placed right after. The OBNG session's first suspect, unverified:
+  an NPC's body textures come through 0x0052D2C0, which Blockhead hooks and
+  which OBNG's `[Route] BodyTexturePremake=1` also calls on the loader's
+  thread - and a walker killed the moment its model stands is a timing
+  OBNG never flew. If it comes again: the same scenario with
+  BodyTexturePremake=0 (then BodyTexturePreload=0) in OBNG-test.ini, and
+  OBNG.log's last lines to OBNG. Neither end is tied to the avoid boxes by
   anything shown; the first defaults had them off in five runs that ended.
 - Not measured either: the gate with the feature on (`g-off-1`, the feature
   off, 2 194 frames in 100 s against `dsoal-1`'s 2 494 between the same
