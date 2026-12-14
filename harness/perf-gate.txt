@@ -1,0 +1,55 @@
+# The horde at Anvil's main gate with OBVR's capture over the fight, for tools/perf-horde.sh: OBNG's
+# tools/hand-scripts/obng-profile-gate-guards.txt (this repo's gate-guards-21.txt recipe - 105 walkers placed
+# at Tamriel -47 -7 beside the spawn replacement's and a siege's own, some 200 in all, Anvil's guards come out
+# and fight; the single pass at the Dream Air's eye size) with a longer wait at its end: at twice the frame
+# rate the capture's export is not written a second after the script, and the run failed on its expect line.
+#   SCENARIO=harness/perf-gate.txt tools/perf-horde.sh <name>
+# Read the fight with
+#   python3 ../OBVR/tools/perf-phases.py <run> t20 t120
+ini Render SinglePassStereo=1
+ini SelfCheck ShowPanel=0
+ini Render GameResolutionWidth=4036
+ini Render GameResolutionHeight=3376
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Debug GripTrace=0
+ini Performance Enabled=1
+ini Performance GpuTiming=1
+ini Performance StartAfterSeconds=75
+ini Performance CaptureSeconds=100
+ini Performance MaxRecords=262144
+ini Performance Sampler=1
+console-at ready tgm
+console-at ready cow Tamriel -47 -7
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at loaded player.placeatme {form:OblivionWalkers.esp:801} 105
+
+expect Single-pass stereo: OBNG took the eyes ok (0)
+expect HandScript: finished
+expect Performance: export
+reject Performance: export partial
+reject HandScript: WARNING
+reject CRASH:
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 20
+mark loaded
+wait 20
+mark t20
+wait 20
+mark t40
+wait 20
+mark t60
+wait 20
+mark t80
+wait 20
+mark t100
+wait 20
+mark t120
+wait 14
+mark end
+wait 1

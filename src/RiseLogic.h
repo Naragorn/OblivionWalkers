@@ -16,6 +16,7 @@
 #include "CorpseLogic.h"
 #include "DaedricDisguiseLogic.h"
 #include "DisguiseLogic.h"
+#include "CrowdLogic.h"
 #include "MarchWeatherLogic.h"
 #include "DungeonSiteLogic.h"
 #include "EndLogic.h"
@@ -211,6 +212,8 @@ struct RiseSettings {
 	DaedricSettings daedric;
 	// 4.22 idea 9: the marching weather ([Daedra] MarchWeather...).
 	MarchWeatherSettings march;
+	// [Crowd] (CrowdLogic.h): a crowd tells the game its scene is complex.
+	CrowdSettings crowd;
 	// [Dungeons] OnlyChosen (4.20.7; Nadi, 2026-11-13: the player chooses,
 	// all candidates the default): 1 keeps the chosen dungeons only.
 	bool dungeonsOnlyChosen = false;

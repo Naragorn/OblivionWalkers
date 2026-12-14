@@ -4224,6 +4224,14 @@ roster line's counts.
   began: the Daedra siege at level 20 (run 20261208-162802) and a camp's
   attack (run 20261209-121844). CrashLogger.log empty, nothing in OBVR.log;
   the same scenarios ran through the next time. Cause unknown.
+  **2026-12-14:** again, 2 of 2 times, with the game's sound off
+  (Oblivion.ini bSoundEnabled=0; `artifacts/perf-horde/base-nosound-1` and
+  `-2`): 14 s after `cow Tamriel -47 -7`, with 54 and 95 walkers at Anvil's
+  gate and before any was placed; CrashLogger.log empty, no CRASH line. A
+  third run with Wine's trace on (`WINEDEBUG=+seh,+process`, `diag-seh`) ran
+  through, so the trace showed nothing. With the sound on the same scenario
+  passed 3 of 3 times that day. Not explained; a run with `+process` alone
+  would show who ends the process.
 - **FIX BUILT 2026-11-14, ESP not yet deployed - the held dungeons' rumors
   never set a marker** (Nadi, Windows: "das gerücht kam oft aber kein map
   marker"). Cause, read off the ESP and Oblivion.esm: the rumor INFOs lacked
@@ -5347,6 +5355,114 @@ for those into another cell (the move itself); ModAV 2 us (console ~80).
 StartCombat (80 to 135 us a line) and AddScriptPackage (~29 us) stay
 console lines - their handlers do much more than one call. Not heard in the harness: whether
 the shock sound sounds - the log only says the engine made it.
+
+#### A horde's frame with OBVR, OBNG and Walkers together (Nadi, 2026-12-14: "lass nun bessere fps/hz hinbekommen zwischen walkers und obng")
+
+How it is measured: `tools/perf-horde.sh <name>` runs a scenario in a
+harness slot (headless, the stand-in Dream Air at 90 Hz, the single pass at
+4036x3376 an eye) with Nadi's Windows OBNG.ini - the routes as played - as
+OBNG-test.ini, and OBVR's capture and sampler over it. Two scenarios:
+`harness/perf-gate.txt` (OBNG's horde at Anvil's gate: 105 walkers placed
+beside the replacement's and a siege's own, some 200, the guards fighting)
+and `harness/perf-crowd.txt` (the Gold Road, replacement and sieges off, 25,
+50, 100 and 200 walkers placed in steps, attacking the untouchable player).
+The runs lie under `artifacts/perf-horde/<name>/`. All one run each, Linux,
+RTX 4090, OBNG.dll 40845074 (0.1.0), OBVR.dll ffd8d77b.
+
+**1. Under Proton the sound is half the frame.** The horde at the gate,
+17:32 (`base-1`, 192 to 204 walkers): 1 357 frames in 100 s (13.6 a
+second), median 33.9 ms, 18.2 % of the frames over 60 ms (244 ms on the
+mean, 60 % of the time); 64 % of the main thread's samples wait in ntdll
+under the WAV reader 0x006AABD0 and the sound update 0x006AE860 - Wine's
+DirectSound, as OBNG measured on 2026-11-14 (`../OBNG/knowledge/voice-lines.md`).
+With DSOAL r648 beside the slot's Oblivion.exe, 17:45 (`dsoal-1`, 208
+walkers; `DSOAL=<folder>`, the files OBNG kept from 2026-11-14): 2 778
+frames (27.8 a second), median 33.4 ms, 2.2 % over 60 ms (82 ms on the
+mean). Not heard: the runs are headless. Not installed in any game: Nadi's
+decision. With the sound off (`SOUND=0`, Oblivion.ini's bSoundEnabled=0)
+the game ended without a crash report 14 s after arriving at the gate in 2
+of 2 runs (`base-nosound-1`, `-2`), and ran through with Wine's exception
+trace on (`diag-seh`: 25.8 frames a second) - see 7a.
+
+**2. Without the sound's wait the frame is flat, and it is the count.**
+`dsoal-1`: 29.4 ms of work a frame, the rest the wait for the headset's
+beat (every third beat, 33.3 ms). Havok's collision some 20 % of the
+samples, OBNG.dll (its skeleton update) 7.5 %, D3D9 4.1 %, OBVR.dll 3.0 %
+(PersonGrowAt, FieldLaneOf, SegmentEntersCapsule, ShapeGapAt with the hands
+at rest - told to the OBVR session), the detection's walk of the spectator
+events (0x006411E0 -> 0x00640900 -> 0x0067CF50 -> 0x0067CC60) 4.2 % and a
+quarter of the frames over 60 ms. By the count, `crowd-1` at 17:49 (DSOAL):
+
+| walkers attacking | frame, mean / median | of the headset's 90 |
+|---:|---|---|
+| 0 | 11.1 / 11.1 ms | 90 |
+| 25 | 11.2 / 11.1 ms | 90 |
+| 50 | 18.4 / 22.1 ms | 45, 65 % of the frames |
+| 100 | 27.0 / 22.4 ms | 45, dips to 30 |
+| 190 | 48.4 / 44.7 ms | 22 |
+
+Some 0.13 ms of work a walker up to 25, 0.2 and more past 50. In that run
+332 walkers went down with no killer and got up again (the heap they are
+placed in; not looked into).
+
+**3. The game's own complex scene - `[Crowd]`, BUILT 2026-12-14** (`CrowdLogic.h`,
+`Crowd.cpp`, `tests/CrowdLogicTest.cpp`; INI only so far, LINK owed).
+Oblivion has a switch for its battles: the script command SetSceneIsComplex
+(0x0050E9D0) sets the byte 0x00B333B8 (`Main::bSceneIsComplex` in
+tes4decomp) and the avoid boxes' byte 0x00BA7A04; the frame 0x0040D800
+clears both at 0x0040DBB9 to 0x0040DBCB before the scripts run, so a script
+says it every frame. 41 places of the EXE read the byte (found by their
+address bytes in Steam's Oblivion.exe, sha1 42b5268a3dc9; named from
+tes4decomp, each read there) and do less while it is set. The plugin says
+it for the game: from `ComplexFrom` (40) actors in high process - the count
+the process manager writes to 0x00B3BD00+0xA8 every frame, the fallen and
+the game's own people included - until a fifth fewer. Its hook is the call
+at 0x0040DBD1 (to Script::ClearCachedValues 0x004F5DB0, right behind the
+clears), the second place Walkers changes in the EXE; it goes in at the
+first crowd, after the clears and the call have been read as 1.2.416's.
+
+Each kind of cut has a switch. The places of a cut that is off are made to
+read a byte of the plugin's that is never set (their four address bytes
+rewritten, each checked against its instruction first), so they never see
+a complex scene - a script's own SetSceneIsComplex included (Bruma's
+battle then keeps what is switched off here). One that does not read as
+1.2.416's: nothing is written and the scene is never called complex.
+
+| `[Crowd]` | what the game leaves out in a complex scene | places | default |
+|---|---|---:|---|
+| `Ai` | the dispositions and spectator events in an actor's detection and in "should I attack" (the two walks measured under 2), the boot weight | 7 | 1 |
+| `Combat` | the movement restrictions' checks when a fighter stops, stands off or dodges | 3 | 1 |
+| `Physics` | a character controller's several steps (one instead), the frame's third physics step, the projectiles' full simulation, the spells' tracking limit | 8 | 1 |
+| `Avoidance` | the avoid boxes (the hook writes 0x00BA7A04 as the command does): fighters do not step around each other | - | 1 |
+| `Sounds` | steps, hits, equip and collision sounds from half as far, ambient sounds from a quarter, a creature's death sound only near, 7 of 8 combat shouts | 9 | 0 |
+| `Animation` | the blend into a new animation group | 1 | 0 |
+| `Faces` | faces' expressions and speech beyond a quarter of their distance | 1 | 0 |
+| `Shadows` | every actor's shadow (the shadow pass off, its maps released) | 1 | 0 |
+| `Distances` | the player's fade distances (the three "Complex" settings instead) | 1 | 0 |
+| `Water` | the water's reflection of the world | 1 | 0 |
+| `Effects` | blood where neither side is the player, spell hit effects, a casting art's light | 4 | 0 |
+| `FarActors` | the update of the low and middle low process lists | 2 | 0 |
+| (no switch) | the fallen kept in the world: with the byte set the game takes dead actors out every 2.5 s from 3 dead among 25 actors (DisableExcessDeadActors 0x00677500) | 1 | never |
+
+The last is why the switches exist: the game's whole switch, tried first
+(the byte set and every place reading it), took the walkers that were down
+out of the world before they got up - 92 placed walkers were 65 ten seconds
+later (`crowd-cx-keep`, `crowd-cx-full`). Under OBNG's route for
+Actor::Update the `Physics` place in that function (0x00605734) is not
+reached; OBNG's rebuild reads the game's byte itself.
+
+Seen in the game, light slot runs beside other load (function only):
+`harness/crowd-complex.txt` 18:17 PASS - 60 walkers placed, the hook in
+("it went to 004F5DB0, the engine's own"), 21 places written, complex in
+every frame; 35 walkers went down and 32 were up again by the end, 58 to 60
+on the lists throughout. `harness/gate-guards-21.txt` 18:20 PASS with the
+scene complex - Anvil's guards came out and fought (52 sent, 174 walkers
+killed by someone).
+
+**Not measured yet: what the cuts gain.** The first runs with the whole
+switch (190 walkers 48 -> 29 ms, 100 walkers a steady 22 ms) do not count:
+fewer walkers stood in them (above), and from about 17:58 another game ran
+on the machine. The series by cut waits for a quiet machine.
 
 ## 8b Clearer names for the INI and LINK (Nadi, 2026-11-15: "ein humanize run auf alle ini + LINK settings um texte und schlüssel zu humanizen"; 2026-11-16 "go 8"; built 2026-11-16)
 

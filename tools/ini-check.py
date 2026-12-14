@@ -28,6 +28,7 @@ EXPECTED = {
     "Daedra": "Mode",
     "Onboarding": "Show",
     "Debug": "StepTiming",
+    "Crowd": "ComplexScene",
 }
 
 

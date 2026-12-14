@@ -6,6 +6,7 @@
 #include "Bands.h"
 #include "Banish.h"
 #include "DaedricDisguise.h"
+#include "Crowd.h"
 #include "MarchWeather.h"
 #include "GateQuestLogic.h"
 #include "Placer.h"
@@ -3842,6 +3843,7 @@ void Tick() {
 		StepPlacer(dt);
 		StepBanishInGame(dt);
 		StepMarchWeatherInGame(dt);
+		StepCrowdInGame(dt);
 		// the hordes move the bands' members too: the necromancers' walkers (4.23 B step 4)
 		if (Apocalypse(g_settings.invaders) || DaedraOn(g_settings.invaders) || g_settings.invaders.necromancers) {
 			StepHordeInGame(dt, &HordeCandidatesNow, &ConsoleOn, &IsDead, g_log);
@@ -4020,6 +4022,7 @@ void OnLoad(void*) {
 	ResetOnboarding();
 	ResetDaedricDisguise();
 	ResetMarchWeather();
+	ResetCrowd();
 	g_banished.clear();
 	if (g_replace.enabled) {
 		g_spawnsAgainSeconds = 5.0f;
@@ -4243,6 +4246,7 @@ void OnNewGame(void*) {
 	ResetOnboarding();
 	ResetDaedricDisguise();
 	ResetMarchWeather();
+	ResetCrowd();
 	g_banished.clear();
 	if (g_replace.enabled) {
 		g_spawnsAgainSeconds = 5.0f;
@@ -4360,6 +4364,7 @@ bool InstallRise(const obse::Interface& xse, const RiseSettings& settings, const
 	               g_settings.necroTestHome, g_settings.necroTestBandsSeconds, g_settings.necroTestFight, log);
 	ConfigureDaedricDisguise(&g_settings.daedric, &ConsoleOn, &IsDead, log);
 	ConfigureMarchWeather(&g_settings.march, &ConsoleOn, &IsDead, log);
+	ConfigureCrowd(&g_settings.crowd, log);
 	ConfigureOnboarding(&g_settings.onboarding, g_iniPath, &ConsoleOn, &ApplyOnboardingChoice, log);
 	ConfigureDisguise(&g_settings.disguise, g_settings.disguiseTest, &ConsoleOn, &IsWalkerRef, &IsDead, &SendToObvr, log);
 	return true;
