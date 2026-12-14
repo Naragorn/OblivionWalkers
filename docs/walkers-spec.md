@@ -4230,8 +4230,9 @@ roster line's counts.
   gate and before any was placed; CrashLogger.log empty, no CRASH line. A
   third run with Wine's trace on (`WINEDEBUG=+seh,+process`, `diag-seh`) ran
   through, so the trace showed nothing. With the sound on the same scenario
-  passed 3 of 3 times that day. Not explained; a run with `+process` alone
-  would show who ends the process.
+  passed 3 of 3 times that day. A fourth with the sound off, light, with
+  `+process` alone (`gate-guards-21`, 18:26) ran through as well. Not
+  explained.
 - **FIX BUILT 2026-11-14, ESP not yet deployed - the held dungeons' rumors
   never set a marker** (Nadi, Windows: "das gerücht kam oft aber kein map
   marker"). Cause, read off the ESP and Oblivion.esm: the rumor INFOs lacked
@@ -5432,7 +5433,7 @@ battle then keeps what is switched off here). One that does not read as
 |---|---|---:|---|
 | `Ai` | the dispositions and spectator events in an actor's detection and in "should I attack" (the two walks measured under 2), the boot weight | 7 | 1 |
 | `Combat` | the movement restrictions' checks when a fighter stops, stands off or dodges | 3 | 1 |
-| `Physics` | a character controller's several steps (one instead), the frame's third physics step, the projectiles' full simulation, the spells' tracking limit | 8 | 1 |
+| `Physics` | a character controller's several steps (one instead), the projectiles' full simulation, the spells' tracking limit | 7 | 1 |
 | `Avoidance` | the avoid boxes (the hook writes 0x00BA7A04 as the command does): fighters do not step around each other | - | 1 |
 | `Sounds` | steps, hits, equip and collision sounds from half as far, ambient sounds from a quarter, a creature's death sound only near, 7 of 8 combat shouts | 9 | 0 |
 | `Animation` | the blend into a new animation group | 1 | 0 |
@@ -5443,17 +5444,20 @@ battle then keeps what is switched off here). One that does not read as
 | `Effects` | blood where neither side is the player, spell hit effects, a casting art's light | 4 | 0 |
 | `FarActors` | the update of the low and middle low process lists | 2 | 0 |
 | (no switch) | the fallen kept in the world: with the byte set the game takes dead actors out every 2.5 s from 3 dead among 25 actors (DisableExcessDeadActors 0x00677500) | 1 | never |
+| (no switch) | the frame's third physics step (bhkWorld::SetDeltaTime at 0x0040D8B9): with two at most the world runs slow under 30 frames a second, where a horde's frame is (derived from `../OBNG/knowledge/frame-clock.md`; the OBNG session's point) | 1 | never |
 
 The last is why the switches exist: the game's whole switch, tried first
 (the byte set and every place reading it), took the walkers that were down
 out of the world before they got up - 92 placed walkers were 65 ten seconds
-later (`crowd-cx-keep`, `crowd-cx-full`). Under OBNG's route for
-Actor::Update the `Physics` place in that function (0x00605734) is not
-reached; OBNG's rebuild reads the game's byte itself.
+later (`crowd-cx-keep`, `crowd-cx-full`). The OBNG session checked the 39
+places against every address its sources name: none is covered by a hook of
+OBNG's (the nearest: its probe's entry detour at 0x004073D0 ends a byte
+before the shadows' instruction, CellEvictionSpread's call patch at
+0x0040D8D8 ends a byte before the distances').
 
 Seen in the game, light slot runs beside other load (function only):
-`harness/crowd-complex.txt` 18:17 PASS - 60 walkers placed, the hook in
-("it went to 004F5DB0, the engine's own"), 21 places written, complex in
+`harness/crowd-complex.txt` 18:17 and 18:36 PASS - 60 walkers placed, the hook in
+("it went to 004F5DB0, the engine's own"), 21 places written (22 since the step count has its place), complex in
 every frame; 35 walkers went down and 32 were up again by the end, 58 to 60
 on the lists throughout. `harness/gate-guards-21.txt` 18:20 PASS with the
 scene complex - Anvil's guards came out and fought (52 sent, 174 walkers

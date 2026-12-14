@@ -280,7 +280,7 @@ bool ReadSettings(walkers::Settings* settings) {
 	rise.crowd.enabled = IniInt("Crowd", "ComplexScene", 1, path) != 0;
 	rise.crowd.from = static_cast<UInt32>(std::max(1, std::min(1000, static_cast<int>(IniInt("Crowd", "ComplexFrom", 40, path)))));
 	rise.crowd.noAvoidance = IniInt("Crowd", "Avoidance", 1, path) != 0;
-	for (UInt32 c = 0; c + 1 < walkers::kCrowdCuts; ++c) {
+	for (UInt32 c = 0; c < walkers::kCrowdSwitches; ++c) {
 		// Ai, Combat, Physics, Sounds, Animation, Faces, Shadows, Distances, Water, Effects, FarActors
 		const walkers::CrowdCut cut = static_cast<walkers::CrowdCut>(c);
 		rise.crowd.cut[c] = IniInt("Crowd", walkers::CrowdCutName(cut), rise.crowd.cut[c] ? 1 : 0, path) != 0;

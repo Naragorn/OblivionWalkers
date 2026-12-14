@@ -30,6 +30,7 @@ using walkers::CrowdSiteOperand;
 using walkers::CrowdSiteRead;
 using walkers::kCrowdCuts;
 using walkers::kCrowdSiteCount;
+using walkers::kCrowdSwitches;
 using walkers::kCrowdSites;
 using walkers::kSceneIsComplex;
 using walkers::ReadCrowdSite;
@@ -47,7 +48,7 @@ void TestDefaults() {
 	      "the cuts nobody sees or hears are made by default: Ai, Combat, Physics");
 	bool seen = false;
 	for (CrowdCut cut : {CrowdCut::Sounds, CrowdCut::Animation, CrowdCut::Faces, CrowdCut::Shadows, CrowdCut::Distances,
-	                     CrowdCut::Water, CrowdCut::Effects, CrowdCut::FarActors, CrowdCut::Bodies}) {
+	                     CrowdCut::Water, CrowdCut::Effects, CrowdCut::FarActors, CrowdCut::Bodies, CrowdCut::Steps}) {
 		seen = seen || CrowdCutOn(s, cut);
 	}
 	Check(!seen, "no cut the player sees or hears is made by default");
@@ -101,14 +102,16 @@ void TestSmallCounts() {
 void TestCuts() {
 	std::printf("The cuts' switches\n");
 	CrowdSettings s;
-	for (UInt32 c = 0; c < kCrowdCuts; ++c) {
+	for (UInt32 c = 0; c < kCrowdSwitches; ++c) {
 		s.cut[c] = true;
 	}
+	Check(kCrowdSwitches == 11 && kCrowdCuts == 13, "eleven cuts have a switch, two have none");
 	Check(CrowdCutOn(s, CrowdCut::Shadows) && CrowdCutOn(s, CrowdCut::FarActors), "a switch on: the cut is made");
-	Check(!CrowdCutOn(s, CrowdCut::Bodies), "the fallen's removal is never made, whatever its slot says");
+	Check(!CrowdCutOn(s, CrowdCut::Bodies), "the fallen's removal is never made, with every switch on");
+	Check(!CrowdCutOn(s, CrowdCut::Steps), "the physics step fewer is never made, with every switch on");
 	Check(!CrowdCutOn(s, CrowdCut::Count), "no cut past the last");
 	Check(std::strcmp(CrowdCutName(CrowdCut::Ai), "Ai") == 0 && std::strcmp(CrowdCutName(CrowdCut::FarActors), "FarActors") == 0 &&
-	          std::strcmp(CrowdCutName(CrowdCut::Bodies), "Bodies") == 0 && CrowdCutName(CrowdCut::Count)[0] == '\0',
+	          std::strcmp(CrowdCutName(CrowdCut::Bodies), "Bodies") == 0 && std::strcmp(CrowdCutName(CrowdCut::Steps), "Steps") == 0 && CrowdCutName(CrowdCut::Count)[0] == '\0',
 	      "each cut has its INI name");
 }
 
@@ -134,12 +137,17 @@ void TestSites() {
 	}
 	Check(all, "every cut has a place");
 	Check(perCut[static_cast<UInt32>(CrowdCut::Bodies)] == 1, "the fallen's removal is one place");
+	Check(perCut[static_cast<UInt32>(CrowdCut::Steps)] == 1, "the physics step count is one place");
+	Check(perCut[static_cast<UInt32>(CrowdCut::Physics)] == 7, "seven places for the quick simulation");
 
 	const UInt32 never = 0x12345678;
 	CrowdSettings s;
 	const CrowdSite& ai = kCrowdSites[0];
-	const CrowdSite& bodies = kCrowdSites[kCrowdSiteCount - 1];
-	Check(ai.cut == CrowdCut::Ai && bodies.cut == CrowdCut::Bodies, "the first place is an Ai one, the last the fallen's");
+	const CrowdSite& bodies = kCrowdSites[kCrowdSiteCount - 2];
+	const CrowdSite& steps = kCrowdSites[kCrowdSiteCount - 1];
+	Check(ai.cut == CrowdCut::Ai && bodies.cut == CrowdCut::Bodies && steps.cut == CrowdCut::Steps,
+	      "the first place is an Ai one, the last two the fallen's and the steps'");
+	Check(CrowdSiteOperand(steps, s, never) == never, "the physics step count reads the never-set byte");
 	Check(CrowdSiteOperand(ai, s, never) == kSceneIsComplex, "a cut that is made: its place reads the game's byte");
 	Check(CrowdSiteOperand(bodies, s, never) == never, "the fallen's removal reads the never-set byte");
 	s.cut[0] = false;

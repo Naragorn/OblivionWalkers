@@ -13,7 +13,7 @@
 // controllers' one step - and things the player sees and hears: no actor
 // shadows, nearer fade distances, no water reflection, sounds from half as
 // far, no blood between others, animations without a blend, the fallen
-// taken out of the world after seconds.
+// taken out of the world after seconds, a physics step fewer a frame.
 //
 // The plugin says it for the game from ComplexFrom actors in high process,
 // and each kind of cut has a switch: the places of a cut that is off are
@@ -24,12 +24,15 @@
 
 namespace walkers {
 
-// The kinds of cut. Bodies has no switch: a walker that is down gets up
-// again, and the game's quick removal of the dead would take it for good.
+// The kinds of cut. The last two have no switch and are never made: a
+// walker that is down gets up again, and the game's quick removal of the
+// dead would take it for good (Bodies); and with two physics steps a frame
+// at most the world runs slow under 30 frames a second, where a horde's
+// frame is (Steps; the game's three hold down to 20).
 enum class CrowdCut : UInt8 {
 	Ai,         // detection without dispositions, no spectator events, the boot weight
 	Combat,     // the movement restrictions' checks in combat
-	Physics,    // the character controllers' one step, two physics steps a frame, projectiles
+	Physics,    // the character controllers' one step, the projectiles' quick simulation
 	Sounds,     // steps, hits, deaths and shouts from half as far, ambient sounds from a quarter
 	Animation,  // a new animation group without a blend
 	Faces,      // people's faces move from a quarter as far
@@ -39,10 +42,13 @@ enum class CrowdCut : UInt8 {
 	Effects,    // no blood between others, no hit effects, no casting art's light
 	FarActors,  // the far process lists are not updated
 	Bodies,     // the fallen taken out after seconds
+	Steps,      // two physics steps a frame at most, not three
 	Count
 };
 
 inline constexpr UInt32 kCrowdCuts = static_cast<UInt32>(CrowdCut::Count);
+// The cuts with a switch: all before Bodies.
+inline constexpr UInt32 kCrowdSwitches = static_cast<UInt32>(CrowdCut::Bodies);
 
 // [Crowd] in OblivionWalkers.ini.
 struct CrowdSettings {
@@ -50,17 +56,18 @@ struct CrowdSettings {
 	UInt32 from = 40;         // ComplexFrom: this many actors in high process
 	bool noAvoidance = true;  // Avoidance: the avoid boxes off, as the script command has it
 	// Ai, Combat, Physics, Sounds, Animation, Faces, Shadows, Distances, Water, Effects, FarActors
-	bool cut[kCrowdCuts] = {true, true, true, false, false, false, false, false, false, false, false, false};
+	bool cut[kCrowdSwitches] = {true, true, true, false, false, false, false, false, false, false, false};
 };
 
-// A cut is made when its switch is on; the fallen are never taken out.
+// A cut is made when it has a switch and the switch is on.
 inline bool CrowdCutOn(const CrowdSettings& s, CrowdCut cut) {
-	return cut != CrowdCut::Bodies && cut != CrowdCut::Count && s.cut[static_cast<UInt32>(cut)];
+	return static_cast<UInt32>(cut) < kCrowdSwitches && s.cut[static_cast<UInt32>(cut)];
 }
 
 inline const char* CrowdCutName(CrowdCut cut) {
-	static const char* const kNames[kCrowdCuts] = {"Ai",      "Combat",    "Physics", "Sounds",  "Animation", "Faces",
-	                                               "Shadows", "Distances", "Water",   "Effects", "FarActors", "Bodies"};
+	static const char* const kNames[kCrowdCuts] = {"Ai",        "Combat",  "Physics",   "Sounds", "Animation",
+	                                               "Faces",     "Shadows", "Distances", "Water",  "Effects",
+	                                               "FarActors", "Bodies",  "Steps"};
 	return cut < CrowdCut::Count ? kNames[static_cast<UInt32>(cut)] : "";
 }
 
@@ -91,10 +98,9 @@ inline constexpr CrowdSite kCrowdSites[] = {
     {0x006160F0, {0x80, 0x3D}, 2, CrowdCut::Combat},
     {0x0061CC86, {0x80, 0x3D}, 2, CrowdCut::Combat},
     {0x00621558, {0x80, 0x3D}, 2, CrowdCut::Combat},
-    // the frame's bhkWorld::SetDeltaTime; Actor::Update's and
-    // MobileObject::InitHavok's quick simulation; the projectiles' InitHavok
-    // (arrow, ball, bolt, fog); MagicProjectile::GetProjectileTrackingLimit
-    {0x0040D8B9, {0x0F, 0xB6, 0x0D}, 3, CrowdCut::Physics},
+    // Actor::Update's and MobileObject::InitHavok's quick simulation; the
+    // projectiles' InitHavok (arrow, ball, bolt, fog);
+    // MagicProjectile::GetProjectileTrackingLimit
     {0x00605734, {0x0F, 0xB6, 0x0D}, 3, CrowdCut::Physics},
     {0x0065B95A, {0x80, 0x3D}, 2, CrowdCut::Physics},
     {0x0060A457, {0x80, 0x3D}, 2, CrowdCut::Physics},
@@ -134,6 +140,8 @@ inline constexpr CrowdSite kCrowdSites[] = {
     {0x00678624, {0x80, 0x3D}, 2, CrowdCut::FarActors},
     // ProcessLists::DisableExcessDeadActors
     {0x0067763F, {0xA0}, 1, CrowdCut::Bodies},
+    // the frame's bhkWorld::SetDeltaTime
+    {0x0040D8B9, {0x0F, 0xB6, 0x0D}, 3, CrowdCut::Steps},
 };
 
 inline constexpr UInt32 kCrowdSiteCount = sizeof(kCrowdSites) / sizeof(kCrowdSites[0]);

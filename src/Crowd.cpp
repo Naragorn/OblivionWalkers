@@ -106,7 +106,7 @@ int WriteSites() {
 void LogCuts(int written) {
 	char made[160] = "";
 	char left[160] = "";
-	for (UInt32 c = 0; c + 1 < kCrowdCuts; ++c) {
+	for (UInt32 c = 0; c < kCrowdSwitches; ++c) {
 		const CrowdCut cut = static_cast<CrowdCut>(c);
 		char* const into = CrowdCutOn(*g_settings, cut) ? made : left;
 		if (into[0] != '\0') {
@@ -114,7 +114,8 @@ void LogCuts(int written) {
 		}
 		std::strncat(into, CrowdCutName(cut), 159 - std::strlen(into));
 	}
-	g_log("Crowd: the cuts made in a complex scene: %s; never: %s%s the fallen's removal (%d places written)",
+	g_log("Crowd: the cuts made in a complex scene: %s; never: %s%s the fallen's removal, the physics step fewer "
+	      "(%d places written)",
 	      made[0] != '\0' ? made : "none", left, left[0] != '\0' ? "," : "", written);
 }
 
