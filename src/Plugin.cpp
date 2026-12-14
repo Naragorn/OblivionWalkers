@@ -277,9 +277,9 @@ bool ReadSettings(walkers::Settings* settings) {
 	rise.march.enabled = IniInt("Daedra", "MarchWeather", 0, path) != 0;
 	rise.march.units = std::max(0.0f, IniFloat("Daedra", "MarchWeatherDistance", 12000.0f, path));
 	// [Crowd] (CrowdLogic.h): the game's own complex scene, said for a crowd.
-	rise.crowd.enabled = IniInt("Crowd", "ComplexScene", 1, path) != 0;
+	rise.crowd.enabled = IniInt("Crowd", "ComplexScene", rise.crowd.enabled ? 1 : 0, path) != 0;
 	rise.crowd.from = static_cast<UInt32>(std::max(1, std::min(1000, static_cast<int>(IniInt("Crowd", "ComplexFrom", 40, path)))));
-	rise.crowd.noAvoidance = IniInt("Crowd", "Avoidance", 1, path) != 0;
+	rise.crowd.noAvoidance = IniInt("Crowd", "Avoidance", rise.crowd.noAvoidance ? 1 : 0, path) != 0;
 	for (UInt32 c = 0; c < walkers::kCrowdSwitches; ++c) {
 		// Ai, Combat, Physics, Sounds, Animation, Faces, Shadows, Distances, Water, Effects, FarActors
 		const walkers::CrowdCut cut = static_cast<walkers::CrowdCut>(c);

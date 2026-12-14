@@ -9,11 +9,11 @@
 // scripts run, so a script says it every frame. 41 places of the EXE read
 // the byte and do less while it is set (kCrowdSites and two debug texts, read 2026-12-14 in the
 // shipped bytes, named from tes4decomp): no dispositions and no spectator
-// events in an actor's detection, fewer combat checks, the character
-// controllers' one step - and things the player sees and hears: no actor
-// shadows, nearer fade distances, no water reflection, sounds from half as
-// far, no blood between others, animations without a blend, the fallen
-// taken out of the world after seconds, a physics step fewer a frame.
+// events in an actor's detection, fewer combat checks - and things the
+// player sees and hears: no actor shadows, nearer fade distances, no water
+// reflection, sounds from half as far, no blood between others, animations
+// without a blend, the fallen taken out of the world after seconds, a
+// physics step fewer a frame, the character controllers' quick simulation.
 //
 // The plugin says it for the game from ComplexFrom actors in high process,
 // and each kind of cut has a switch: the places of a cut that is off are
@@ -24,15 +24,18 @@
 
 namespace walkers {
 
-// The kinds of cut. The last two have no switch and are never made: a
+// The kinds of cut. The last three have no switch and are never made: a
 // walker that is down gets up again, and the game's quick removal of the
-// dead would take it for good (Bodies); and with two physics steps a frame
-// at most the world runs slow under 30 frames a second, where a horde's
-// frame is (Steps; the game's three hold down to 20).
+// dead would take it for good (Bodies); with two physics steps a frame at
+// most the world runs slow under 30 frames a second, where a horde's frame
+// is (Steps; the game's three hold down to 20); and with the character
+// controllers' quick simulation a horde stands in one heap, which costs
+// more than every other cut saves (Physics; measured 2026-12-14: 200
+// walkers 112 ms a frame with it alone against 34 to 58 without, the heap's
+// capsule contacts and the lights' geometry lists, docs/walkers-spec.md).
 enum class CrowdCut : UInt8 {
 	Ai,         // detection without dispositions, no spectator events, the boot weight
 	Combat,     // the movement restrictions' checks in combat
-	Physics,    // the character controllers' one step, the projectiles' quick simulation
 	Sounds,     // steps, hits, deaths and shouts from half as far, ambient sounds from a quarter
 	Animation,  // a new animation group without a blend
 	Faces,      // people's faces move from a quarter as far
@@ -41,22 +44,29 @@ enum class CrowdCut : UInt8 {
 	Water,      // no water reflection of the world
 	Effects,    // no blood between others, no hit effects, no casting art's light
 	FarActors,  // the far process lists are not updated
+	Physics,    // the character controllers' one step, the projectiles' quick simulation
 	Bodies,     // the fallen taken out after seconds
 	Steps,      // two physics steps a frame at most, not three
 	Count
 };
 
 inline constexpr UInt32 kCrowdCuts = static_cast<UInt32>(CrowdCut::Count);
-// The cuts with a switch: all before Bodies.
-inline constexpr UInt32 kCrowdSwitches = static_cast<UInt32>(CrowdCut::Bodies);
+// The cuts with a switch: all before Physics.
+inline constexpr UInt32 kCrowdSwitches = static_cast<UInt32>(CrowdCut::Physics);
 
-// [Crowd] in OblivionWalkers.ini.
+// [Crowd] in OblivionWalkers.ini. Off by default: measured 2026-12-14
+// (docs/walkers-spec.md), no cut alone moves a horde's frame beyond the
+// runs' spread, and all the seen and heard ones together save about a
+// millisecond of drawing - enough only where a frame stands at the edge of
+// its beat (50 walkers at 90 Hz). With the scene called complex every cut
+// with a switch is made unless switched off; the avoid boxes stay on (never
+// measured: both runs with them off alone ended early).
 struct CrowdSettings {
-	bool enabled = true;      // ComplexScene
-	UInt32 from = 40;         // ComplexFrom: this many actors in high process
-	bool noAvoidance = true;  // Avoidance: the avoid boxes off, as the script command has it
-	// Ai, Combat, Physics, Sounds, Animation, Faces, Shadows, Distances, Water, Effects, FarActors
-	bool cut[kCrowdSwitches] = {true, true, true, false, false, false, false, false, false, false, false};
+	bool enabled = false;      // ComplexScene
+	UInt32 from = 40;          // ComplexFrom: this many actors in high process
+	bool noAvoidance = false;  // Avoidance: the avoid boxes off, as the script command has it
+	// Ai, Combat, Sounds, Animation, Faces, Shadows, Distances, Water, Effects, FarActors
+	bool cut[kCrowdSwitches] = {true, true, true, true, true, true, true, true, true, true};
 };
 
 // A cut is made when it has a switch and the switch is on.
@@ -65,9 +75,9 @@ inline bool CrowdCutOn(const CrowdSettings& s, CrowdCut cut) {
 }
 
 inline const char* CrowdCutName(CrowdCut cut) {
-	static const char* const kNames[kCrowdCuts] = {"Ai",        "Combat",  "Physics",   "Sounds", "Animation",
-	                                               "Faces",     "Shadows", "Distances", "Water",  "Effects",
-	                                               "FarActors", "Bodies",  "Steps"};
+	static const char* const kNames[kCrowdCuts] = {"Ai",        "Combat",    "Sounds",  "Animation", "Faces",
+	                                               "Shadows",   "Distances", "Water",   "Effects",   "FarActors",
+	                                               "Physics",   "Bodies",    "Steps"};
 	return cut < CrowdCut::Count ? kNames[static_cast<UInt32>(cut)] : "";
 }
 

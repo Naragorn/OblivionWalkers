@@ -41,23 +41,25 @@ using walkers::StepCrowd;
 void TestDefaults() {
 	std::printf("Defaults\n");
 	CrowdSettings s;
-	Check(s.enabled, "ComplexScene=1 by default");
+	Check(!s.enabled, "ComplexScene=0 by default: no measured gain worth what it costs to look at");
 	Check(s.from == 40, "ComplexFrom=40 by default");
-	Check(s.noAvoidance, "Avoidance=1 by default, as the script command has it");
-	Check(CrowdCutOn(s, CrowdCut::Ai) && CrowdCutOn(s, CrowdCut::Combat) && CrowdCutOn(s, CrowdCut::Physics),
-	      "the cuts nobody sees or hears are made by default: Ai, Combat, Physics");
-	bool seen = false;
-	for (CrowdCut cut : {CrowdCut::Sounds, CrowdCut::Animation, CrowdCut::Faces, CrowdCut::Shadows, CrowdCut::Distances,
-	                     CrowdCut::Water, CrowdCut::Effects, CrowdCut::FarActors, CrowdCut::Bodies, CrowdCut::Steps}) {
-		seen = seen || CrowdCutOn(s, cut);
+	Check(!s.noAvoidance, "Avoidance=0 by default: the avoid boxes stay");
+	bool all = true;
+	for (UInt32 c = 0; c < kCrowdSwitches; ++c) {
+		all = all && CrowdCutOn(s, static_cast<CrowdCut>(c));
 	}
-	Check(!seen, "no cut the player sees or hears is made by default");
+	Check(all, "with the scene called complex every cut with a switch is made by default");
+	Check(!CrowdCutOn(s, CrowdCut::Physics) && !CrowdCutOn(s, CrowdCut::Bodies) && !CrowdCutOn(s, CrowdCut::Steps),
+	      "the three without a switch are not");
 	Check(CrowdEndsUnder(s) == 32, "it ends under 32, a fifth below 40");
+	CrowdState st;
+	Check(!StepCrowd(st, s, 500), "by default a crowd of 500 is not a complex scene");
 }
 
 void TestBeginsAndEnds() {
 	std::printf("Begins at the count, ends a fifth under it\n");
 	CrowdSettings s;
+	s.enabled = true;
 	CrowdState st;
 	Check(!StepCrowd(st, s, 0), "no actors: not complex");
 	Check(!StepCrowd(st, s, 39), "39 actors: not complex");
@@ -86,6 +88,7 @@ void TestOff() {
 void TestSmallCounts() {
 	std::printf("Small counts\n");
 	CrowdSettings s;
+	s.enabled = true;
 	s.from = 1;
 	CrowdState st;
 	Check(CrowdEndsUnder(s) == 1, "ComplexFrom=1 ends under 1");
@@ -105,13 +108,14 @@ void TestCuts() {
 	for (UInt32 c = 0; c < kCrowdSwitches; ++c) {
 		s.cut[c] = true;
 	}
-	Check(kCrowdSwitches == 11 && kCrowdCuts == 13, "eleven cuts have a switch, two have none");
+	Check(kCrowdSwitches == 10 && kCrowdCuts == 13, "ten cuts have a switch, three have none");
 	Check(CrowdCutOn(s, CrowdCut::Shadows) && CrowdCutOn(s, CrowdCut::FarActors), "a switch on: the cut is made");
+	Check(!CrowdCutOn(s, CrowdCut::Physics), "the controllers' quick simulation is never made, with every switch on");
 	Check(!CrowdCutOn(s, CrowdCut::Bodies), "the fallen's removal is never made, with every switch on");
 	Check(!CrowdCutOn(s, CrowdCut::Steps), "the physics step fewer is never made, with every switch on");
 	Check(!CrowdCutOn(s, CrowdCut::Count), "no cut past the last");
 	Check(std::strcmp(CrowdCutName(CrowdCut::Ai), "Ai") == 0 && std::strcmp(CrowdCutName(CrowdCut::FarActors), "FarActors") == 0 &&
-	          std::strcmp(CrowdCutName(CrowdCut::Bodies), "Bodies") == 0 && std::strcmp(CrowdCutName(CrowdCut::Steps), "Steps") == 0 && CrowdCutName(CrowdCut::Count)[0] == '\0',
+	          std::strcmp(CrowdCutName(CrowdCut::Physics), "Physics") == 0 && std::strcmp(CrowdCutName(CrowdCut::Sounds), "Sounds") == 0 && std::strcmp(CrowdCutName(CrowdCut::Bodies), "Bodies") == 0 && std::strcmp(CrowdCutName(CrowdCut::Steps), "Steps") == 0 && CrowdCutName(CrowdCut::Count)[0] == '\0',
 	      "each cut has its INI name");
 }
 

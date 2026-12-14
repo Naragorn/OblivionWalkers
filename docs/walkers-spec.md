@@ -4231,8 +4231,11 @@ roster line's counts.
   third run with Wine's trace on (`WINEDEBUG=+seh,+process`, `diag-seh`) ran
   through, so the trace showed nothing. With the sound on the same scenario
   passed 3 of 3 times that day. A fourth with the sound off, light, with
-  `+process` alone (`gate-guards-21`, 18:26) ran through as well. Not
-  explained.
+  `+process` alone (`gate-guards-21`, 18:26) ran through as well. And once
+  with the sound on (DSOAL): `artifacts/perf-horde/q-avoid-1`, 19:39, on the
+  Gold Road 42 s into the run, after the mark `ready` and before a walker
+  was placed, some 30 actors in high process - so the sound being off is
+  not what it takes (1 of 17 crowd runs that evening). Not explained.
 - **FIX BUILT 2026-11-14, ESP not yet deployed - the held dungeons' rumors
   never set a marker** (Nadi, Windows: "das gerücht kam oft aber kein map
   marker"). Cause, read off the ESP and Oblivion.esm: the rumor INFOs lacked
@@ -5406,8 +5409,10 @@ Some 0.13 ms of work a walker up to 25, 0.2 and more past 50. In that run
 332 walkers went down with no killer and got up again (the heap they are
 placed in; not looked into).
 
-**3. The game's own complex scene - `[Crowd]`, BUILT 2026-12-14** (`CrowdLogic.h`,
-`Crowd.cpp`, `tests/CrowdLogicTest.cpp`; INI only so far, LINK owed).
+**3. The game's own complex scene - `[Crowd]`, BUILT 2026-12-14, OFF by
+default since the measurement below** (`CrowdLogic.h`, `Crowd.cpp`,
+`tests/CrowdLogicTest.cpp`; INI only, not in LINK - an experiment that
+starts off, like `[Daedra] MarchWeather`).
 Oblivion has a switch for its battles: the script command SetSceneIsComplex
 (0x0050E9D0) sets the byte 0x00B333B8 (`Main::bSceneIsComplex` in
 tes4decomp) and the avoid boxes' byte 0x00BA7A04; the frame 0x0040D800
@@ -5415,12 +5420,13 @@ clears both at 0x0040DBB9 to 0x0040DBCB before the scripts run, so a script
 says it every frame. 41 places of the EXE read the byte (found by their
 address bytes in Steam's Oblivion.exe, sha1 42b5268a3dc9; named from
 tes4decomp, each read there) and do less while it is set. The plugin says
-it for the game: from `ComplexFrom` (40) actors in high process - the count
+it for the game with `ComplexScene=1`: from `ComplexFrom` (40) actors in high process - the count
 the process manager writes to 0x00B3BD00+0xA8 every frame, the fallen and
 the game's own people included - until a fifth fewer. Its hook is the call
 at 0x0040DBD1 (to Script::ClearCachedValues 0x004F5DB0, right behind the
 clears), the second place Walkers changes in the EXE; it goes in at the
-first crowd, after the clears and the call have been read as 1.2.416's.
+first crowd, after the clears and the call have been read as 1.2.416's -
+with `ComplexScene=0` nothing of the EXE is touched.
 
 Each kind of cut has a switch. The places of a cut that is off are made to
 read a byte of the plugin's that is never set (their four address bytes
@@ -5431,22 +5437,23 @@ battle then keeps what is switched off here). One that does not read as
 
 | `[Crowd]` | what the game leaves out in a complex scene | places | default |
 |---|---|---:|---|
+| `ComplexScene` | the whole of it | - | 0 |
 | `Ai` | the dispositions and spectator events in an actor's detection and in "should I attack" (the two walks measured under 2), the boot weight | 7 | 1 |
 | `Combat` | the movement restrictions' checks when a fighter stops, stands off or dodges | 3 | 1 |
-| `Physics` | a character controller's several steps (one instead), the projectiles' full simulation, the spells' tracking limit | 7 | 1 |
-| `Avoidance` | the avoid boxes (the hook writes 0x00BA7A04 as the command does): fighters do not step around each other | - | 1 |
-| `Sounds` | steps, hits, equip and collision sounds from half as far, ambient sounds from a quarter, a creature's death sound only near, 7 of 8 combat shouts | 9 | 0 |
-| `Animation` | the blend into a new animation group | 1 | 0 |
-| `Faces` | faces' expressions and speech beyond a quarter of their distance | 1 | 0 |
-| `Shadows` | every actor's shadow (the shadow pass off, its maps released) | 1 | 0 |
-| `Distances` | the player's fade distances (the three "Complex" settings instead) | 1 | 0 |
-| `Water` | the water's reflection of the world | 1 | 0 |
-| `Effects` | blood where neither side is the player, spell hit effects, a casting art's light | 4 | 0 |
-| `FarActors` | the update of the low and middle low process lists | 2 | 0 |
+| `Sounds` | steps, hits, equip and collision sounds from half as far, ambient sounds from a quarter, a creature's death sound only near, 7 of 8 combat shouts | 9 | 1 |
+| `Animation` | the blend into a new animation group | 1 | 1 |
+| `Faces` | faces' expressions and speech beyond a quarter of their distance | 1 | 1 |
+| `Shadows` | every actor's shadow (the shadow pass off, its maps released) | 1 | 1 |
+| `Distances` | the player's fade distances (the three "Complex" settings instead) | 1 | 1 |
+| `Water` | the water's reflection of the world | 1 | 1 |
+| `Effects` | blood where neither side is the player, spell hit effects, a casting art's light | 4 | 1 |
+| `FarActors` | the update of the low and middle low process lists | 2 | 1 |
+| `Avoidance` | the avoid boxes (the hook writes 0x00BA7A04 as the command does): fighters do not step around each other. Not measured: both runs with it alone ended early (below) | - | 0 |
 | (no switch) | the fallen kept in the world: with the byte set the game takes dead actors out every 2.5 s from 3 dead among 25 actors (DisableExcessDeadActors 0x00677500) | 1 | never |
 | (no switch) | the frame's third physics step (bhkWorld::SetDeltaTime at 0x0040D8B9): with two at most the world runs slow under 30 frames a second, where a horde's frame is (derived from `../OBNG/knowledge/frame-clock.md`; the OBNG session's point) | 1 | never |
+| (no switch, was `Physics` until the measurement) | a character controller's several steps (one instead, Actor::Update at 0x00605734), the projectiles' full simulation, the spells' tracking limit: with it the horde stands in one heap - 112 ms a frame at 200 walkers | 7 | never |
 
-The last is why the switches exist: the game's whole switch, tried first
+The fallen are why the switches exist: the game's whole switch, tried first
 (the byte set and every place reading it), took the walkers that were down
 out of the world before they got up - 92 placed walkers were 65 ten seconds
 later (`crowd-cx-keep`, `crowd-cx-full`). The OBNG session checked the 39
@@ -5458,15 +5465,84 @@ before the shadows' instruction, CellEvictionSpread's call patch at
 Seen in the game, light slot runs beside other load (function only):
 `harness/crowd-complex.txt` 18:17 and 18:30 PASS - 60 walkers placed, the hook in
 ("it went to 004F5DB0, the engine's own"), 21 places written (22 since the step count has its place), complex in
-every frame; 35 walkers went down and 32 were up again by the end, 58 to 60
+every frame; again at 20:07 with the defaults of after the measurement and
+`ComplexScene=1` (ten cuts made, 9 places written, 61 to 64 walkers on the
+lists); 35 walkers went down and 32 were up again by the end, 58 to 60
 on the lists throughout. `harness/gate-guards-21.txt` 18:20 PASS with the
 scene complex - Anvil's guards came out and fought (52 sent, 174 walkers
 killed by someone).
 
-**Not measured yet: what the cuts gain.** The first runs with the whole
-switch (190 walkers 48 -> 29 ms, 100 walkers a steady 22 ms) do not count:
-fewer walkers stood in them (above), and from about 17:58 another game ran
-on the machine. The series by cut waits for a quiet machine.
+**4. What the cuts gain, MEASURED 2026-12-14 18:53 to 20:05: next to
+nothing; one of them costs.** 17 exclusive runs of `harness/perf-crowd.txt`
+on the quiet machine (no other game, load under 1.5), 15 of them to the
+end, DSOAL, Walkers at 4810a53 with `ComplexFrom=1`, one run a row unless
+more are named; frame
+means in ms between the `-on` and `-end` marks, the frame being a whole
+number of the headset's 11.1 ms beats. "Deaths" are the Death lines of the
+whole run - the spot is not empty: 24 to 30 actors stand there before a
+walker is placed, and some of them fight the walkers with frost spells.
+
+| run (`artifacts/perf-horde/q-*`) | cuts | 50 | 100 | 200 walkers | deaths |
+|---|---|---:|---:|---:|---:|
+| `off-1`, `-2`, `-3` | none (`ComplexScene=0`) | 22.1 / 22.2 / 22.3 | 23.3 / 27.4 / 41.5 | 33.8 / 43.8 / 58.1 | 62 / 69 / 141 |
+| `ai-1` | Ai | 21.6 | 22.3 | 33.6 | 20 |
+| `combat-1` | Combat | 17.2 | 29.8 | 35.9 | 50 |
+| `physics-1` | Physics | 18.4 | 37.5 | 112.0 | 223 |
+| `default-1`, `-2` | Ai, Combat, Physics, Avoidance (the first defaults) | 22.3 / 17.8 | 45.3 / 34.4 | 90.1 / 64.4 | 291 / 273 |
+| `sounds-1` | those and Sounds | 22.2 | 28.6 | 71.2 | 214 |
+| `shadows-1` | those and Shadows | 19.9 | 28.3 | 95.2 | 234 |
+| `all-1` | every switch | 12.0 | 22.4 | 51.6 | 185 |
+| `visible-1` | Ai and the eight seen and heard | 12.0 | 22.3 | 35.0 | 18 |
+| `ai-shadows-1` | Ai, Shadows | 15.6 | 25.9 | 39.6 | 199 |
+| `ai-dist-1` | Ai, Distances | 22.3 | 36.5 | 45.3 | 97 |
+| `ai-rest-1` | Ai, Sounds, Animation, Faces, Water, Effects, FarActors | 16.0 | 22.3 | 33.7 | 16 |
+
+What it says (M the numbers, D the reading):
+- **Physics costs.** Every run with it is the slowest of its count at 200
+  (51.6 to 112 ms against 33.6 to 58.1 without). In `physics-1` against
+  `combat-1` the main thread's samples of the 200-walker phase put +41 ms a
+  frame into 0x007D5F80 - the linear Remove of a light's geometry list under
+  ShadowSceneNode::RemoveLightsFromGeom 0x007C5750
+  (`../OBNG/knowledge/shadow-light-list-remove.md`: quadratic in the
+  geometries one light reaches) - and +19 ms into capsule against capsule
+  contacts and Havok's solver (0x008D0290, 0x008FA180, 0x00921A40,
+  0x0094FEF0): the walkers stand in one heap (D; their spacing was not
+  read). The cut has no switch any more and is never made.
+- **No other cut moves a 100- or 200-walker frame beyond the spread**, and
+  the spread with the feature off is wide (33.8 to 58.1 ms at 200). It
+  follows the spot's own fight, not the cuts: in `off-3` against `off-1`
+  the same Remove is +12.6 ms a frame (0.02 ms in `off-1`, 3.97 in `off-2`,
+  0.00 in `ai-1`, `visible-1` and `all-1`), with 141 deaths against 62 - a
+  spell's light among the walkers (D: the Effects cut, which leaves out a
+  casting art's light, has it at 0.00 even in the heap of `all-1`).
+- **The seen and heard cuts together save about a millisecond of the scene
+  pass** (4.2 to 4.3 ms against 5.2 to 6.1 at 50 walkers), spread over
+  drawing (Do_RenderShape 0x007693E0, the shader constants, GetRenderPasses
+  0x008637D0). It shows only where the frame stands at the edge of a beat:
+  50 walkers hold 90 frames a second in `all-1` and `visible-1` (12.0 ms)
+  and not without (22 ms, three of three off runs); Shadows alone and the
+  rest without Shadows and Distances each get part of the way (15.6, 16.0),
+  Distances alone nothing.
+- Not measured: Avoidance alone. `avoid-1` ended without a crash report
+  42 s in (the silent end of 7a, now with the sound on), `avoid-2` crashed
+  when the last 100 walkers were placed - a call through null with
+  0x0077AD25 on top of the stack, a place OBNG's TextureLockSkip works at;
+  passed to the OBNG session. Neither is tied to the avoid boxes by
+  anything shown; the first defaults had them off in five runs that ended.
+- Not measured either: the gate with the feature on (`g-off-1`, the feature
+  off, 2 194 frames in 100 s against `dsoal-1`'s 2 494 between the same
+  marks with the deployed build of 2026-12-08; the difference is +3 ms of
+  the fallen's contacts and the solver, 170 deaths against 141, none of it
+  in Walkers' module - D: the battle's spread, one run each).
+
+So `[Crowd]` starts off: for a millisecond at one count it takes the
+actors' shadows, half the sounds' reach and the fade distances. **The
+levers this measurement points at instead** (none built): the lights'
+geometry list in OBNG (designed there on 2026-10-27, costed small, up to
+12.6 ms a frame here whenever spells fly in a horde); the fallen's contacts
+with each other (Havok's capsule pairs and solver grow with the bodies
+lying in a heap); and the count of walkers alive at once (section 2's
+table). Sharper measuring needs a spot with nobody else on it.
 
 ## 8b Clearer names for the INI and LINK (Nadi, 2026-11-15: "ein humanize run auf alle ini + LINK settings um texte und schlüssel zu humanizen"; 2026-11-16 "go 8"; built 2026-11-16)
 
