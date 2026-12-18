@@ -1,6 +1,9 @@
 #include "Disguise.h"
 #include "Grab.h"
 
+#include "CapLogic.h"
+#include "View.h"
+
 #include "Engine.h"
 #include "GrabHold.h"
 #include "GrabLunge.h"
@@ -322,16 +325,21 @@ const Forearm* FreshForearm(Arm arm) {
 // third person; OBVR's addr::kPlayerIsThirdPersonOffset reads the same), and
 // whether a walker `dx`, `dy` from him may grab him - from every side in
 // third person, only from where he looks in first person (and so in OBVR's
-// VR). The view is taken as the player's heading: in VR OBVR brings the
-// body round to the gaze (its PlayerYawForGaze), how far the head may be
-// off it was not read.
+// VR). The view is the camera's forward (View.h), not the body's heading:
+// in VR the head turns freely over a standing body (bug of 2026-12-18,
+// docs/walkers-spec.md 7a - until then the heading was taken, and a walker
+// before the eyes of a player looking over his shoulder was refused).
 constexpr UInt32 kPlayerThirdPersonOffset = 0x588;
 bool PlayerInThirdPerson(UInt32 player) { return (Read(player + kPlayerThirdPersonOffset) & 0xFF) != 0; }
 
 UInt32 g_viewLines = 20;
 bool PlayerSeesGrab(UInt32 player, UInt32 walkerId, float dx, float dy) {
 	const bool third = PlayerInThirdPerson(player);
-	const float off = OffForwardDegrees(FloatAt(player + kRefRotZOffset), dx, dy);
+	float fx = 0.0f;
+	float fy = 0.0f;
+	bool fromCamera = false;
+	const float off = ViewForward(fx, fy, fromCamera) ? OffViewDegrees(fx, fy, dx, dy)
+	                                                  : OffForwardDegrees(FloatAt(player + kRefRotZOffset), dx, dy);
 	const bool seen = SeenByPlayer(third, off);
 	if (!seen && g_viewLines > 0) {
 		--g_viewLines;

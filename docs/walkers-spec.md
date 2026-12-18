@@ -4209,8 +4209,20 @@ roster line's counts.
 
 ## 7a. Open bugs
 
-- **OPEN 2026-12-18 - the grab takes the player's view as his body's
-  heading.** Grab.cpp PlayerSeesGrab (4.27: in first person a walker grabs
+- **FIXED 2026-12-18 (Nadi: "ja go") - the grab took the player's view as
+  his body's heading.** PlayerSeesGrab reads the camera's forward now
+  (View.h, the read the cap uses; the 60 degrees stay; the arm's side and
+  "behind" for the torso stay by the body, which they are about). RUN IN
+  THE GAME (light slots, six walkers placed before the standing body, real
+  hits, SlowAggression=0): `harness/grab-sight.txt`, the head ahead - a
+  walker on the right holds the arm, hits 73 to 100 degrees off the view
+  refused; `harness/grab-sight-head.txt`, the head turned to look behind -
+  a walker that "stands behind" the body, so before the eyes, holds him
+  (by the heading it was refused), hits 64 to 131 degrees off the view
+  refused; both PASS. Not run: the same scenario on the build before, so
+  the bug itself is read, not shown; the walkers close in around him, so
+  neither run has hits from one side only. What was written when it was
+  found: the grab took the player's view as his body's heading. Grab.cpp PlayerSeesGrab (4.27: in first person a walker grabs
   only from where the player looks) reads the player's rotZ; its comment
   says OBVR brings the body round to the gaze. The OBVR session read in its
   code that it does not while standing: a head's yaw never turns the body,
@@ -5741,7 +5753,7 @@ took the view as the body's heading (100 degrees off it), as the grab's
 PlayerSeesGrab does. The OBVR session read in its code that a head's yaw
 never turns the body - standing, the eyes can be 180 degrees off the
 heading - so that was no test of sight in VR. (The grab's PlayerSeesGrab
-rests on the same reading and is open: 7a.)
+rested on the same reading; fixed the same evening, 7a.)
 
 RUN IN THE GAME 2026-12-18 (light slots, MostAtOnce=30): `cap-sight.txt`,
 thirty placed before him and thirty behind - the view read from the

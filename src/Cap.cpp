@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "Placer.h"
+#include "View.h"
 
 namespace walkers {
 
@@ -29,40 +30,6 @@ constexpr UInt32 kRefPosition = 0x2C;  // TESObjectREFR posX, posY, posZ
 constexpr UInt32 kRefRotZ = 0x28;      // its heading, radians (0 north, clockwise)
 
 bool Disabled(UInt32 ref) { return (Read(ref + kFormFlags) & kFlagDisabled) != 0; }
-
-// The world's camera: the scene graph's pointer 0x00B333CC, its NiCamera at
-// +0xDC (OBVR's GameCamera.h, confirmed there against the frustum), the
-// node's world rotation at +0x64 (NiAVObject, Pose.cpp reads the same),
-// three rows of three; a Gamebryo camera looks along its own x, so the
-// forward is the matrix's first column. In VR it is the eye OBVR set last.
-constexpr UInt32 kWorldSceneGraph = 0x00B333CC;
-constexpr UInt32 kSceneGraphCamera = 0xDC;
-constexpr UInt32 kNodeWorldRotation = 0x64;
-
-// The view's forward flat on the ground: the camera's, or the body's
-// heading when the camera cannot be read or looks straight up or down.
-// False without a player.
-bool ViewForward(float& fx, float& fy, bool& fromCamera) {
-	const UInt32 player = LookupForm(0x14);
-	if (!LooksLikeObject(player)) {
-		return false;
-	}
-	const UInt32 graph = Read(kWorldSceneGraph);
-	const UInt32 camera = LooksLikeObject(graph) ? Read(graph + kSceneGraphCamera) : 0;
-	if (LooksLikeObject(camera)) {
-		fx = FloatAt(camera + kNodeWorldRotation);
-		fy = FloatAt(camera + kNodeWorldRotation + 12);
-		if (fx * fx + fy * fy >= 0.04f && fx * fx + fy * fy <= 1.1f) {
-			fromCamera = true;
-			return true;
-		}
-	}
-	const float heading = FloatAt(player + kRefRotZ);  // 0 looks along +y, clockwise
-	fx = std::sin(heading);
-	fy = std::cos(heading);
-	fromCamera = false;
-	return true;
-}
 
 // In the player's sight (CapLogic.h CapSeen); true when it cannot be told.
 bool SeenByPlayer(UInt32 ref) {
