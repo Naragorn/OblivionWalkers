@@ -5711,8 +5711,11 @@ without it equals the worst with it, so in a good case it gains nothing.
 At 50 and 100 placed it does nothing, as it must. The cap took 60 walkers
 out in each of its runs.
 
-Not checked: a save and load with walkers waiting (the record's code
-is unit-tested, not played); the look in the headset - a walker taken out
+RUN IN THE GAME 2026-12-18 20:0x (`harness/cap-save-load.txt`, light slot,
+MostAtOnce=30, 60 placed): 30 waiting written at the save, 30 read at the
+load, and all 30 back after a killall; PASS.
+
+Not checked: the look in the headset - a walker taken out
 or brought back in view appears and vanishes at the far edge of the crowd,
 nothing hides it; a siege with `WalkersAtGate` above the cap (the siege's
 own count wins, the cap only takes free walkers out).
