@@ -5715,7 +5715,24 @@ RUN IN THE GAME 2026-12-18 20:0x (`harness/cap-save-load.txt`, light slot,
 MostAtOnce=30, 60 placed): 30 waiting written at the save, 30 read at the
 load, and all 30 back after a killall; PASS.
 
-Not checked: the look in the headset - a walker taken out
+**Out of the player's sight first, BUILT 2026-12-18** (Nadi on the
+proposal: "go 1"): a walker is taken out and brought back where the player
+does not look - more than 100 degrees off his heading (the view taken as
+the heading, as the grab's PlayerSeesGrab does). Taken out: the ones out
+of sight first, of them the farthest; only when none stands out of sight
+one in sight, the farthest (the frame comes first). Brought back: only
+ones out of sight, the farthest; when the cap has had room for 15 s with
+only ones in sight to bring, those come too at the usual pace, until the
+cap is full again. No switch of its own. RUN IN THE GAME 2026-12-18
+(light slots, MostAtOnce=30): `harness/cap-sight.txt`, thirty placed
+before him and thirty behind - all 30 taken out behind him and all 30
+brought back behind him, none in sight, PASS; `harness/cap-crowd.txt`,
+all sixty before him - 30 taken out in sight at once, and after the 15 s
+all 30 back in sight, PASS.
+
+Not checked: how far the head is off the body's heading in VR (a walker
+"out of sight" by the heading may be seen over the shoulder); the look in
+the headset - a walker taken out
 or brought back in view appears and vanishes at the far edge of the crowd,
 nothing hides it; a siege with `WalkersAtGate` above the cap (the siege's
 own count wins, the cap only takes free walkers out).

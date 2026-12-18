@@ -3,6 +3,7 @@
 #include "CorpseLogic.h"
 #include "Engine.h"
 #include "Placer.h"
+#include "TorsoGripLogic.h"
 
 namespace walkers {
 
@@ -23,7 +24,21 @@ UInt32 g_linesLeft = 60;
 float g_reportClock = 0.0f;
 UInt32 g_reportedHeld = 0;
 
+constexpr UInt32 kRefPosition = 0x2C;  // TESObjectREFR posX, posY, posZ
+constexpr UInt32 kRefRotZ = 0x28;      // its heading, radians (0 north, clockwise)
+
 bool Disabled(UInt32 ref) { return (Read(ref + kFormFlags) & kFlagDisabled) != 0; }
+
+// In the player's sight (CapLogic.h CapSeen); true when it cannot be told.
+bool SeenByPlayer(UInt32 ref) {
+	const UInt32 player = LookupForm(0x14);
+	if (!LooksLikeObject(player) || !LooksLikeObject(ref)) {
+		return true;
+	}
+	const float dx = FloatAt(ref + kRefPosition) - FloatAt(player + kRefPosition);
+	const float dy = FloatAt(ref + kRefPosition + 4) - FloatAt(player + kRefPosition + 4);
+	return CapSeen(OffForwardDegrees(FloatAt(player + kRefRotZ), dx, dy));
+}
 
 // The living, enabled walkers around the player that are not remembered
 // (a Disable handed to xOBSE is carried out after the frame).
@@ -41,6 +56,7 @@ UInt32 CollectAround(CapOne* ones, UInt32* actors, UInt32 most) {
 		ones[n].refId = ids[i];
 		ones[n].distance = DistanceFromPlayer(high[i]);
 		ones[n].free = MadeInGame(ids[i]) && !g_services.busy(ids[i], high[i]);
+		ones[n].seen = SeenByPlayer(high[i]);
 		actors[n++] = high[i];
 	}
 	if (g_state.awaited != 0 && (sawAwaited || g_state.awaitedSeconds >= kCapAwaitSeconds)) {
@@ -64,9 +80,10 @@ void TakeOut(const CapOne* ones, const UInt32* actors, UInt32 n, UInt32 surplus)
 		++g_takenOut;
 		if (g_linesLeft > 0) {
 			--g_linesLeft;
-			g_services.log("Cap: %u walkers around the player, most %u - %08X, %.0f units off, waits out of the world "
-			               "(%u wait)%s",
-			               n, g_settings->most, one.refId, one.distance, g_state.count,
+			g_services.log("Cap: %u walkers around the player, most %u - %08X, %.0f units off, %s, waits out of the "
+			               "world (%u wait)%s",
+			               n, g_settings->most, one.refId, one.distance, one.seen ? "in sight" : "out of sight",
+			               g_state.count,
 			               forgotten != 0 ? "; the list was full, its oldest forgotten" : "");
 		}
 	}
@@ -75,7 +92,7 @@ void TakeOut(const CapOne* ones, const UInt32* actors, UInt32 n, UInt32 surplus)
 // One remembered walker back, the farthest; the ones that are no longer a
 // living, disabled walker leave the list (enabled by another hand, ended,
 // the ID another form's now). One not loaded stays remembered.
-void BringBack(UInt32 around) {
+void BringBack(UInt32 around, float waited) {
 	static CapOne ones[kCapHeldMost];
 	static UInt32 refs[kCapHeldMost];
 	static UInt32 gone[kCapHeldMost];
@@ -92,12 +109,26 @@ void BringBack(UInt32 around) {
 		}
 		ones[n].refId = g_state.held[i];
 		ones[n].distance = DistanceFromPlayer(ref);
+		ones[n].seen = SeenByPlayer(ref);
 		refs[n++] = ref;
 	}
 	for (UInt32 i = 0; i < goneCount; ++i) {
 		DropHeld(g_state, gone[i]);
 	}
-	const int pick = PickBack(ones, n);
+	// Out of sight first; one in sight only after the room has stood open
+	// kCapSeenAfterSeconds with nobody out of sight to bring.
+	// The wait is one for the whole room: once it has passed, the ones in
+	// sight come at the usual pace until the cap is full again (StepCapInGame).
+	int pick = PickBack(ones, n, false);
+	if (pick < 0) {
+		g_state.seenWait += n > 0 ? waited : 0.0f;
+		if (n == 0 || g_state.seenWait < kCapSeenAfterSeconds) {
+			return;
+		}
+		pick = PickBack(ones, n, true);
+	} else {
+		g_state.seenWait = 0.0f;
+	}
 	if (pick < 0 || !g_services.console(refs[pick], "Enable")) {
 		return;
 	}
@@ -107,9 +138,10 @@ void BringBack(UInt32 around) {
 	++g_broughtBack;
 	if (g_linesLeft > 0) {
 		--g_linesLeft;
-		g_services.log("Cap: %u walkers around the player, most %u - %08X, %.0f units off, is back in the world "
+		g_services.log("Cap: %u walkers around the player, most %u - %08X, %.0f units off, %s, is back in the world "
 		               "(%u wait)",
-		               around, g_settings->most, ones[pick].refId, ones[pick].distance, g_state.count);
+		               around, g_settings->most, ones[pick].refId, ones[pick].distance,
+		               ones[pick].seen && ones[pick].distance >= 0.0f ? "in sight" : "out of sight", g_state.count);
 	}
 }
 
@@ -160,12 +192,16 @@ void StepCapInGame(float dt) {
 	const UInt32 around = CollectAround(ones, actors, kHordeCandidatesMost);
 	g_around = around;
 	const UInt32 surplus = CapSurplus(*g_settings, around);
+	if (CapFull(*g_settings, around, false)) {
+		g_state.seenWait = 0.0f;
+	}
 	if (surplus > 0) {
 		TakeOut(ones, actors, around, surplus);
 	} else if (g_state.count > 0 && g_state.backClock >= kCapBackSeconds &&
 	           !CapFull(*g_settings, around, g_state.awaited != 0)) {
+		const float waited = g_state.backClock;
 		g_state.backClock = 0.0f;
-		BringBack(around);
+		BringBack(around, waited);
 	}
 	Report(looked);
 }

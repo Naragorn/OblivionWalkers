@@ -16,6 +16,14 @@
 // war bands' members have their owners, which enable and count their own -
 // they count against the cap and are left alone. While the cap is full
 // nobody new rises either.
+//
+// Out of the player's sight first (Nadi, 2026-12-18: "go 1"): a walker is
+// taken out and brought back where he does not look - more than
+// kCapSightDegrees off his heading (the view taken as the heading, as the
+// grab's PlayerSeesGrab does: OBVR brings the body round to the gaze). Only
+// when none stands out of sight is one in sight taken out (the frame comes
+// first), the farthest; one in sight comes back only after the cap has had
+// room for kCapSeenAfterSeconds with nobody out of sight to bring.
 
 #include "Types.h"
 
@@ -35,6 +43,11 @@ inline constexpr float kCapLookSeconds = 0.1f;
 inline constexpr UInt32 kCapHoldsALook = 3;
 inline constexpr float kCapBackSeconds = 0.5f;
 inline constexpr float kCapAwaitSeconds = 3.0f;
+inline constexpr float kCapSightDegrees = 100.0f;
+inline constexpr float kCapSeenAfterSeconds = 15.0f;
+
+// In the player's sight: within kCapSightDegrees of his heading.
+inline bool CapSeen(float offForwardDegrees) { return offForwardDegrees <= kCapSightDegrees; }
 
 // A walker around the player, or a remembered one: `free` it may be taken
 // out (made in the game, of no owner, not getting up, not holding anyone).
@@ -42,6 +55,7 @@ struct CapOne {
 	UInt32 refId = 0;
 	float distance = 0.0f;  // from the player; under 0 not comparable
 	bool free = false;
+	bool seen = true;  // in the player's sight (CapSeen)
 };
 
 struct CapState {
@@ -51,6 +65,7 @@ struct CapState {
 	float awaitedSeconds = 0.0f;
 	float lookClock = 0.0f;
 	float backClock = 0.0f;
+	float seenWait = 0.0f;  // room, and only ones in sight to bring back, for this long
 };
 
 inline int FindHeld(const CapState& s, UInt32 refId) {
@@ -99,9 +114,9 @@ inline bool CapFull(const CapSettings& c, UInt32 around, bool awaited) {
 	return c.most != 0 && around + (awaited ? 1u : 0u) >= c.most;
 }
 
-// The `want` farthest free ones of `ones`, the farthest first; their
-// indices into `out` (room for `want`). One whose distance is not
-// comparable is left.
+// The `want` free ones of `ones` to take out: the ones out of sight before
+// the ones in it, of each the farthest first; their indices into `out`
+// (room for `want`). One whose distance is not comparable is left.
 inline UInt32 PickToHold(const CapOne* ones, UInt32 n, UInt32 want, UInt32* out) {
 	UInt32 picked = 0;
 	while (picked < want) {
@@ -114,7 +129,12 @@ inline UInt32 PickToHold(const CapOne* ones, UInt32 n, UInt32 want, UInt32* out)
 			for (UInt32 k = 0; k < picked && !taken; ++k) {
 				taken = out[k] == i;
 			}
-			if (!taken && (best < 0 || ones[i].distance > ones[best].distance)) {
+			if (taken) {
+				continue;
+			}
+			const bool sooner = best < 0 || (!ones[i].seen && ones[best].seen) ||
+			                    (ones[i].seen == ones[best].seen && ones[i].distance > ones[best].distance);
+			if (sooner) {
 				best = static_cast<int>(i);
 			}
 		}
@@ -127,10 +147,14 @@ inline UInt32 PickToHold(const CapOne* ones, UInt32 n, UInt32 want, UInt32* out)
 }
 
 // The remembered one to bring back: the farthest, one not comparable (in
-// another space) before all; -1 when none.
-inline int PickBack(const CapOne* ones, UInt32 n) {
+// another space) before all; with `seenToo` false only one out of sight (or
+// in another space); -1 when none.
+inline int PickBack(const CapOne* ones, UInt32 n, bool seenToo = true) {
 	int best = -1;
 	for (UInt32 i = 0; i < n; ++i) {
+		if (!seenToo && ones[i].seen && ones[i].distance >= 0.0f) {
+			continue;
+		}
 		if (best < 0) {
 			best = static_cast<int>(i);
 			continue;

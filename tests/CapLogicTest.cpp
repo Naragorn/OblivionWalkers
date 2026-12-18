@@ -92,6 +92,33 @@ void TestBack() {
 	Check(walkers::PickBack(ones, 1) == 0, "one alone");
 }
 
+void TestSight() {
+	std::printf("Out of the player's sight first\n");
+	Check(walkers::CapSeen(0.0f) && walkers::CapSeen(100.0f) && !walkers::CapSeen(101.0f) && !walkers::CapSeen(180.0f),
+	      "in sight within 100 degrees of his heading");
+	CapOne ones[5];
+	const float distances[5] = {900.0f, 300.0f, 700.0f, 200.0f, 500.0f};
+	for (unsigned i = 0; i < 5; ++i) {
+		ones[i].distance = distances[i];
+		ones[i].free = true;
+	}
+	Check(ones[0].seen, "in sight unless told otherwise");
+	ones[1].seen = false;
+	ones[3].seen = false;
+	unsigned out[5] = {};
+	Check(walkers::PickToHold(ones, 5, 3, out) == 3 && out[0] == 1 && out[1] == 3 && out[2] == 0,
+	      "taken out: the ones out of sight first, the farther of them first, then the farthest in sight");
+	ones[1].free = false;
+	Check(walkers::PickToHold(ones, 5, 1, out) == 1 && out[0] == 3, "an owner's out of sight is left all the same");
+	Check(walkers::PickBack(ones, 5, false) == 1, "brought back: the farthest out of sight");
+	ones[1].seen = true;
+	ones[3].seen = true;
+	Check(walkers::PickBack(ones, 5, false) == -1, "all in sight: nobody yet");
+	Check(walkers::PickBack(ones, 5, true) == 0, "after the wait: the farthest, in sight");
+	ones[4].distance = -1.0f;
+	Check(walkers::PickBack(ones, 5, false) == 4, "one in another space is out of sight");
+}
+
 bool ResolveAllButOne(UInt32 saved, UInt32& loaded) {
 	loaded = saved + 0x01000000;  // the load order moved
 	return saved != 0x0A000002;
@@ -123,6 +150,7 @@ int main() {
 	TestPick();
 	TestList();
 	TestBack();
+	TestSight();
 	TestImage();
 	std::printf("%s\n", g_failures == 0 ? "all ok" : "FAILED");
 	return g_failures == 0 ? 0 : 1;
