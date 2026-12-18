@@ -5679,6 +5679,16 @@ OBVR measured the first-frame line without JALOD at 292 MB against 296
 with it. Neither the address space nor JALOD is shown to end the runs; the
 logs of the silent ends stop without a line of their own (proton.log:
 "Primary child shut down"). OBVR's runner has `--no-jalod` since 235e2fe7.
+**Cause of the four silent ends found by the OBNG session (measured,
+2026-12-18, a signal trace in the game):** the run's own runner kills the
+game - SIGTERM from `hand-script-run.py`, whose script loop takes one
+failed look for the game in the process list as "the game ended" and
+closes the living game in its cleanup, about 36 s after the start, during
+the load after "ready". Not the address space, not JALOD, not the cap, not
+a crash. A fix is in OBVR's working tree (uncommitted then); until it is
+in, a run that ends right after "ready" without a report is this and is
+flown again. The one access violation at kernel32.dll+FCF5 in the 200
+phase (`m3-cap100-3`) is a separate thing and open.
 
 Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out
