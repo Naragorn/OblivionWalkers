@@ -1,0 +1,40 @@
+# The most walkers around the player at once (docs/walkers-spec.md, Performance; CapLogic.h): sixty walkers
+# placed in front of the untouchable player on the Gold Road with [Walkers] MostAtOnce=30. The thirty farthest
+# must be taken out of the world within seconds; after a killall of the ones around the player the waiting ones
+# must come back, one every half second at most, and never more than thirty stand around him.
+#
+# Run it with the spawn replacement and the sieges off (the placed walkers are the only ones), then read the
+# slot's OblivionWalkers.log for the "Cap:" lines:
+#   python3 ../OBVR/tools/hand-script-run.py harness/cap-crowd.txt --headless --no-steamvr --parallel --light \
+#       --plugin build-linux/OblivionWalkers.dll --plugin-set OblivionWalkers.ini:Walkers:MostAtOnce=30 \
+#       --plugin-set OblivionWalkers.ini:Replace:Enabled=0 --plugin-set OblivionWalkers.ini:Siege:Enabled=0 \
+#       --plugin-set OblivionWalkers.ini:Dungeons:MessengerHours=0 --artifact-root artifacts/hand-script
+ini SelfCheck ShowPanel=0
+ini Hands Enabled=1
+ini Hands ReachOpens=0
+ini Debug GripTrace=0
+ini Performance Enabled=0
+console-at ready tgm
+console-at ready cow Tamriel -27 -3
+console-at ready SetNumericINISetting "fAutoVanityModeDelay:Camera" 100000
+console-at ready set timescale to 0
+console-at ready set gamehour to 12
+console-at crowd player.placeatme {form:OblivionWalkers.esp:801} 60 500 0
+console-at fall killall
+
+expect HandScript: finished
+reject HandScript: WARNING
+reject CRASH:
+
+wait 12
+right pos 0.20 -0.40 -0.30
+left pos -0.20 -0.40 -0.30
+wait 1
+mark ready
+wait 20
+mark crowd
+wait 25
+mark fall
+wait 40
+mark end
+wait 1

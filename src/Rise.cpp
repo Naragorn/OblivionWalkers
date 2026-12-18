@@ -6,6 +6,7 @@
 #include "Bands.h"
 #include "Banish.h"
 #include "DaedricDisguise.h"
+#include "Cap.h"
 #include "Crowd.h"
 #include "MarchWeather.h"
 #include "GateQuestLogic.h"
@@ -3365,6 +3366,14 @@ UInt32 HordeCandidatesNow(HordeCandidate* out, UInt32 most) {
 	return AppendBandMembers(out, 0, most, &IsDead);
 }
 
+// The cap (CapLogic.h) leaves these where they are: the rise's walker in a
+// swap, one getting up, an owner's (a camp's attackers, a held dungeon's, a
+// war band's members) and one holding somebody.
+bool CapLeaves(UInt32 refId, UInt32 actor) {
+	return (g_swap.active && refId == g_swap.zombieId) || GettingUpNow(actor) || IsCampWalker(refId) ||
+	       IsDungeonWalker(refId) || IsBandMember(refId) || GrabHolder(refId);
+}
+
 // The grab's test switch (GrabLogic.h testGrabSeconds): the living walker
 // nearest to the player within `radius`, in the same interior or
 // worldspace; 0 when there is none.
@@ -3844,6 +3853,7 @@ void Tick() {
 		StepBanishInGame(dt);
 		StepMarchWeatherInGame(dt);
 		StepCrowdInGame(dt);
+		StepCapInGame(dt);
 		// the hordes move the bands' members too: the necromancers' walkers (4.23 B step 4)
 		if (Apocalypse(g_settings.invaders) || DaedraOn(g_settings.invaders) || g_settings.invaders.necromancers) {
 			StepHordeInGame(dt, &HordeCandidatesNow, &ConsoleOn, &IsDead, g_log);
@@ -3878,7 +3888,8 @@ void Tick() {
 		}
 	});
 	Timed(18, "waiting", [dt] {
-		if (g_list.count == 0) {
+		// The cap full (CapLogic.h): nobody rises now, the clocks stand.
+		if (g_list.count == 0 || CapFullNow()) {
 			return;
 		}
 		UInt32 due[kWaitingMost];
@@ -3962,6 +3973,12 @@ void OnSave(void*) {
 	                           g_serialization->WriteRecordData(placed, placedLength);
 	g_log("Co-save: %u placed Daedra still in the world %s", placedLength / 4,
 	      placedWritten ? "written (deleted after the load)" : "could not be written");
+	static UInt8 capped[kCapImageMost];
+	const UInt32 cappedLength = CapImageNow(capped, sizeof(capped));
+	const bool cappedWritten = g_serialization->OpenRecord(kCapRecordType, kCapRecordVersion) &&
+	                           g_serialization->WriteRecordData(capped, cappedLength);
+	g_log("Co-save: %u walkers waiting out of the world %s", cappedLength / 4,
+	      cappedWritten ? "written" : "could not be written");
 	static UInt8 piles[kPileImageMost];
 	const UInt32 pilesLength = BanishPileImage(piles, sizeof(piles));
 	const bool pilesWritten = g_serialization->OpenRecord(kPileRecordType, kPileRecordVersion) &&
@@ -4023,6 +4040,7 @@ void OnLoad(void*) {
 	ResetDaedricDisguise();
 	ResetMarchWeather();
 	ResetCrowd();
+	ResetCap();
 	g_banished.clear();
 	if (g_replace.enabled) {
 		g_spawnsAgainSeconds = 5.0f;
@@ -4072,6 +4090,14 @@ void OnLoad(void*) {
 			                        : 0;
 			const UInt32 piled = ReadBanishPileImage(piles, read, &ResolveSaved);
 			g_log("Co-save: %u piles of banished Daedra read (%u bytes) - taken away once the player is far", piled, read);
+			continue;
+		}
+		if (type == kCapRecordType) {
+			static UInt8 capped[kCapImageMost];
+			const UInt32 read = version == kCapRecordVersion && length <= sizeof(capped)
+			                        ? g_serialization->ReadRecordData(capped, length)
+			                        : 0;
+			ReadCapImageNow(capped, read, &ResolveSaved);
 			continue;
 		}
 		if (type == kPlaceRecordType) {
@@ -4247,6 +4273,7 @@ void OnNewGame(void*) {
 	ResetDaedricDisguise();
 	ResetMarchWeather();
 	ResetCrowd();
+	ResetCap();
 	g_banished.clear();
 	if (g_replace.enabled) {
 		g_spawnsAgainSeconds = 5.0f;
@@ -4365,6 +4392,7 @@ bool InstallRise(const obse::Interface& xse, const RiseSettings& settings, const
 	ConfigureDaedricDisguise(&g_settings.daedric, &ConsoleOn, &IsDead, log);
 	ConfigureMarchWeather(&g_settings.march, &ConsoleOn, &IsDead, log);
 	ConfigureCrowd(&g_settings.crowd, log);
+	ConfigureCap(&g_settings.cap, CapServices{&ConsoleOn, &IsDead, &CollectHighWalkers, &IsWalkerRef, &CapLeaves, log});
 	ConfigureOnboarding(&g_settings.onboarding, g_iniPath, &ConsoleOn, &ApplyOnboardingChoice, log);
 	ConfigureDisguise(&g_settings.disguise, g_settings.disguiseTest, &ConsoleOn, &IsWalkerRef, &IsDead, &SendToObvr, log);
 	return true;

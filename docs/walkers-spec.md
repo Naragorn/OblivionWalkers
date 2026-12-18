@@ -5559,6 +5559,44 @@ with each other (Havok's capsule pairs and solver grow with the bodies
 lying in a heap); and the count of walkers alive at once (section 2's
 table). Sharper measuring needs a spot with nobody else on it.
 
+**5. The most walkers around the player - `[Walkers] MostAtOnce=100`, BUILT
+2026-12-18, ON by default** (Nadi, 2026-12-18: "bau die obergrenze default
+erstmal 100"; `CapLogic.h`, `Cap.cpp`, `tests/CapLogicTest.cpp`; LINK
+"Most walkers around you", 0 to 250, LINK version 55; 0: no limit).
+
+- Counted, every tenth of a second: the living, enabled walkers on the high
+  process list - the ones the game simulates in full around the player.
+- Above the cap the farthest are taken out of the world (the console's
+  Disable, at most three a look) and remembered; with room again one comes
+  back (Enable) where it stood, at most one every half second, the farthest
+  first, and the next only once the last is seen on the high list or three
+  seconds have passed.
+- Only walkers made in the game are taken out (reference IDs FF......: the
+  risen, the leveled lists' spawns, placed ones) that have no owner: not
+  the rise's walker in a swap, one getting up, a camp's attackers, a held
+  dungeon's walkers, a war band's members, one holding somebody. The
+  sieges', camps' and dungeons' pools are the ESP's references and are
+  never touched - their owners enable and count their own. All of them
+  count against the cap, so the free ones give way to them.
+- While the cap is full nobody new rises: the waiting list's clocks stand.
+- The remembered ones go to the co-save ('WCAP', up to 512; a full list
+  forgets its oldest) and are read back at a load.
+
+RUN IN THE GAME 2026-12-18 13:17 (`harness/cap-crowd.txt`, light slot,
+MostAtOnce=30, 60 walkers placed): the 30 farthest out within about a
+second, 30 around the player held for 25 s; after a killall all 30 back
+within about 20 s, never more than 30 around him; no crash. 60 of 60 unit
+tests.
+
+Not measured: the frame time with the cap (the player's own game ran on
+the machine, so no measuring run). Derived from the table above: 200
+walkers placed should cost what 100 did (23 to 42 ms a frame against 34 to
+58). Not checked: a save and load with walkers waiting (the record's code
+is unit-tested, not played); the look in the headset - a walker taken out
+or brought back in view appears and vanishes at the far edge of the crowd,
+nothing hides it; a siege with `WalkersAtGate` above the cap (the siege's
+own count wins, the cap only takes free walkers out).
+
 ## 8b Clearer names for the INI and LINK (Nadi, 2026-11-15: "ein humanize run auf alle ini + LINK settings um texte und schlüssel zu humanizen"; 2026-11-16 "go 8"; built 2026-11-16)
 
 Decided (the recommendation Nadi took): new names where the old ones were

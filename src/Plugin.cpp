@@ -187,6 +187,7 @@ bool ReadSettings(walkers::Settings* settings) {
 	}
 	rise.asCreature = IniInt("Rise", "AsCreature", 1, path) != 0;
 	rise.walkOnly = IniInt("Walkers", "WalkOnly", 1, path) != 0;
+	rise.cap.most = static_cast<UInt32>(std::max(0, std::min(250, static_cast<int>(IniInt("Walkers", "MostAtOnce", 100, path)))));
 	const int health = IniInt("Walkers", "HealthPercent", 15, path);
 	rise.healthPercent = health < 1 ? 1u : (health > 100 ? 100u : static_cast<UInt32>(health));
 	rise.noLoot = IniInt("Walkers", "NoLoot", 1, path) != 0;

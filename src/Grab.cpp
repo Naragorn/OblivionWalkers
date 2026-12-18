@@ -1439,6 +1439,8 @@ void StepGrabInGame(float dt) {
 	g_lastHealth = HealthOf(player);
 }
 
+bool GrabHolder(UInt32 walkerId) { return Holds(g_state, walkerId) || VictimHeldBy(g_people, walkerId) != 0; }
+
 void ResetGrabInGame() {
 	g_lastHealth = -1.0f;
 	g_lastShock = -1.0f;

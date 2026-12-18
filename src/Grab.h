@@ -53,6 +53,9 @@ void GrabOnHit(UInt32 target, UInt32 attacker);
 // Every frame.
 void StepGrabInGame(float dt);
 
+// Whether a walker holds somebody now, the player or a person.
+bool GrabHolder(UInt32 walkerId);
+
 // A load or a new game: nobody holds (the flags are written each frame
 // only, so nothing of a hold is in the save).
 void ResetGrabInGame();

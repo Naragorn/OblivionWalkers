@@ -16,6 +16,7 @@
 #include "CorpseLogic.h"
 #include "DaedricDisguiseLogic.h"
 #include "DisguiseLogic.h"
+#include "CapLogic.h"
 #include "CrowdLogic.h"
 #include "MarchWeatherLogic.h"
 #include "DungeonSiteLogic.h"
@@ -214,6 +215,8 @@ struct RiseSettings {
 	MarchWeatherSettings march;
 	// [Crowd] (CrowdLogic.h): a crowd tells the game its scene is complex.
 	CrowdSettings crowd;
+	// [Walkers] MostAtOnce (CapLogic.h): the most walkers around the player.
+	CapSettings cap;
 	// [Dungeons] OnlyChosen (4.20.7; Nadi, 2026-11-13: the player chooses,
 	// all candidates the default): 1 keeps the chosen dungeons only.
 	bool dungeonsOnlyChosen = false;
