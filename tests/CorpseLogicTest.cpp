@@ -70,7 +70,7 @@ void TestLies() {
 void TestOver() {
 	std::printf("The bodies above MostLying\n");
 	CorpseSettings s;
-	Check(s.mostLying == 30, "30 by default");
+	Check(s.mostLying == 0, "no limit by default");
 	s.mostLying = 3;
 	CorpseFacts f[8];
 	const float d[8] = {100.0f, 900.0f, 500.0f, 1200.0f, 300.0f, 700.0f, 50.0f, -1.0f};

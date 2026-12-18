@@ -27,8 +27,10 @@ struct CorpseSettings {
 	// MostLying (Nadi, 2026-12-18: "ja 30"): with more ended bodies lying
 	// around the player the farthest go, in his sight too. Measured the same
 	// day (docs/walkers-spec.md, Performance): a horde's frame goes with the
-	// bodies lying in its heap - 99 ms with 176 of them. 0: no limit.
-	UInt32 mostLying = 30;
+	// bodies lying in its heap - 99 ms with 176 of them. 0: no limit - the
+	// default since the measurement of the same day refuted that reading
+	// (30 against 143 bodies lying: 50.4 against 49.0 ms; Nadi: "go").
+	UInt32 mostLying = 0;
 };
 
 // The bodies taken out in one look (a console line each).

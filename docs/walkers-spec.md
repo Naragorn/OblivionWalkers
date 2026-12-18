@@ -5600,8 +5600,9 @@ the bodies lying at the end: 176 ended walkers without, 104 with. What the
 reading then - the frame goes with the bodies lying in the heap - was
 refuted the same day (6 below). The cap's own gain is still unmeasured.
 
-**6. The most bodies lying - `[Corpses] MostLying=30`, BUILT 2026-12-18, ON
-by default** (Nadi, 2026-12-18, asked whether ended walkers should vanish
+**6. The most bodies lying - `[Corpses] MostLying=0`, BUILT 2026-12-18, OFF
+by default since the measurement below (it was 30 for an hour; Nadi on the
+recommendation to turn it off: "go"; LINK version 57)** (Nadi, 2026-12-18, asked whether ended walkers should vanish
 in sight in a big crowd, from 30 bodies: "ja 30"; `CorpseLogic.h`
 PickCorpsesOver and LyingAges, Rise.cpp StepCorpses; LINK "Most walker
 bodies around you", 0 to 200, LINK version 56; 0: no limit). With more
@@ -5633,6 +5634,37 @@ walkers out in both runs (60 and 32 times). Across the day's four runs the
 without the cap against three with it, and the runs of 2026-12-14 without
 it read 34 to 112 - too wide a spread to credit the cap with the
 difference. Neither limit has a measured gain yet.
+
+MEASURED AGAIN 2026-12-18 15:47 to 16:20 (`perf-crowd`, exclusive, DSOAL,
+90 Hz, DLL 9c597dcc, MostLying=0; `m3-cap0-1..7` and `m3-cap100-1..3`),
+frame mean ms at 50 / 100 / 200 placed:
+
+| run | 50 | 100 | 200 |
+|---|---:|---:|---:|
+| no cap, `m3-cap0-4` | 22.3 | 27.6 | 39.5 |
+| no cap, `m3-cap0-5` | 22.3 | 32.9 | 49.6 |
+| no cap, `m3-cap0-6` | 24.4 | 31.1 | 44.4 |
+| cap 100, `m3-cap100-1` | 22.6 | 33.7 | 35.6 |
+| cap 100, `m3-cap100-2` | 22.3 | 25.8 | 39.6 |
+
+At 200 placed the cap's runs average 37.6 ms against 44.5 without it, and
+the ranges touch (39.6 and 39.5): a gain of some 7 ms at most, not secured
+by two runs against three. The scenario caps itself besides - its walkers
+fall to the stand-in hands, so few more than 100 live at once without the
+cap either.
+
+**Five of ten runs did not finish, none by the cap as far as read:** four
+of the seven without it (`m3-cap0-1`, `-2`, `-3`, `-7`) ended silently
+right after "ready", before a walker was placed, with no exit report; one
+with it (`m3-cap100-3`) crashed in the 200 phase, an access violation in
+kernel32.dll+FCF5 with 147 MB of address space left. Every run began with
+about 270 MB of address space free and a largest free block of 15 MB
+(OBVR's memory line) - the game near its 4 GB limit since JALOD went into
+the Linux game on 2026-12-17, which the slot mirrors. That four of the
+five were runs without the cap is not explained: with MostAtOnce=0 and
+nobody remembered the cap's step returns before it looks at anything, and
+three later runs with 0 passed. Measuring hordes on this machine needs the
+address space back first (a slot without JALOD).
 
 Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out

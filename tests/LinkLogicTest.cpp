@@ -534,7 +534,7 @@ void TestFiles() {
 	          iniText.find("set Walkers.ini_speed_multiplier to 100\r\n") != std::string::npos &&
 	          iniText.find("set Walkers.ini_night_speed to 130\r\n") != std::string::npos,
 	      "the INI: a set line per setting, the plugin INI's values (LINK's defaults button)");
-	Check(iniText.find("set Walkers.ini_version to 56\r\n") != std::string::npos, "and the version last");
+	Check(iniText.find("set Walkers.ini_version to 57\r\n") != std::string::npos, "and the version last");
 	const UInt32 cfg = walkers::LinkCfgText(text, sizeof(text));
 	const std::string cfgText(text, cfg);
 	Check(cfg > 0 && cfgText.find("set LINK.cfg_setting_name to sv_Construct \"Walkers.ini_health_percent\"") !=
@@ -703,9 +703,9 @@ void TestGrabbedTogether() {
 		walkers::ReplaceSettings lyingReplace;
 		Check(kLinkSettings[lying].kind == walkers::LinkKind::Slider && kLinkSettings[lying].min == 0 &&
 		          kLinkSettings[lying].max == 200 && kLinkSettings[lying].effect == walkers::LinkEffect::Live &&
-		          walkers::LinkValue(lyingRise, lyingReplace, lying) == 30.0 &&
-		          walkers::SetLinkValue(lyingRise, lyingReplace, lying, 0.0) && lyingRise.corpses.mostLying == 0,
-		      "MostLying a slider 0 to 200, 30 by default, set from the menu, 0 no limit, read live");
+		          walkers::LinkValue(lyingRise, lyingReplace, lying) == 0.0 &&
+		          walkers::SetLinkValue(lyingRise, lyingReplace, lying, 30.0) && lyingRise.corpses.mostLying == 30,
+		      "MostLying a slider 0 to 200, 0 (no limit) by default, set from the menu, read live");
 	}
 	{
 		walkers::RiseSettings capRise;
@@ -884,7 +884,7 @@ void TestInvaders() {
 		live = live && kLinkSettings[i].effect == walkers::LinkEffect::Live;
 	}
 	Check(live, "all six read live");
-	Check(walkers::kLinkVersion == 56.0, "the version 56 (the most bodies lying, 2026-12-18)");
+	Check(walkers::kLinkVersion == 57.0, "the version 57 (MostLying 0 by default, 2026-12-18)");
 }
 
 void TestPageTest() {
