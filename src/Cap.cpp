@@ -2,8 +2,9 @@
 
 #include "CorpseLogic.h"
 #include "Engine.h"
+#include <cmath>
+
 #include "Placer.h"
-#include "TorsoGripLogic.h"
 
 namespace walkers {
 
@@ -29,15 +30,68 @@ constexpr UInt32 kRefRotZ = 0x28;      // its heading, radians (0 north, clockwi
 
 bool Disabled(UInt32 ref) { return (Read(ref + kFormFlags) & kFlagDisabled) != 0; }
 
+// The world's camera: the scene graph's pointer 0x00B333CC, its NiCamera at
+// +0xDC (OBVR's GameCamera.h, confirmed there against the frustum), the
+// node's world rotation at +0x64 (NiAVObject, Pose.cpp reads the same),
+// three rows of three; a Gamebryo camera looks along its own x, so the
+// forward is the matrix's first column. In VR it is the eye OBVR set last.
+constexpr UInt32 kWorldSceneGraph = 0x00B333CC;
+constexpr UInt32 kSceneGraphCamera = 0xDC;
+constexpr UInt32 kNodeWorldRotation = 0x64;
+
+// The view's forward flat on the ground: the camera's, or the body's
+// heading when the camera cannot be read or looks straight up or down.
+// False without a player.
+bool ViewForward(float& fx, float& fy, bool& fromCamera) {
+	const UInt32 player = LookupForm(0x14);
+	if (!LooksLikeObject(player)) {
+		return false;
+	}
+	const UInt32 graph = Read(kWorldSceneGraph);
+	const UInt32 camera = LooksLikeObject(graph) ? Read(graph + kSceneGraphCamera) : 0;
+	if (LooksLikeObject(camera)) {
+		fx = FloatAt(camera + kNodeWorldRotation);
+		fy = FloatAt(camera + kNodeWorldRotation + 12);
+		if (fx * fx + fy * fy >= 0.04f && fx * fx + fy * fy <= 1.1f) {
+			fromCamera = true;
+			return true;
+		}
+	}
+	const float heading = FloatAt(player + kRefRotZ);  // 0 looks along +y, clockwise
+	fx = std::sin(heading);
+	fy = std::cos(heading);
+	fromCamera = false;
+	return true;
+}
+
 // In the player's sight (CapLogic.h CapSeen); true when it cannot be told.
 bool SeenByPlayer(UInt32 ref) {
 	const UInt32 player = LookupForm(0x14);
-	if (!LooksLikeObject(player) || !LooksLikeObject(ref)) {
+	float fx = 0.0f;
+	float fy = 0.0f;
+	bool fromCamera = false;
+	if (!LooksLikeObject(ref) || !ViewForward(fx, fy, fromCamera)) {
 		return true;
 	}
 	const float dx = FloatAt(ref + kRefPosition) - FloatAt(player + kRefPosition);
 	const float dy = FloatAt(ref + kRefPosition + 4) - FloatAt(player + kRefPosition + 4);
-	return CapSeen(OffForwardDegrees(FloatAt(player + kRefRotZ), dx, dy));
+	return CapSeen(OffViewDegrees(fx, fy, dx, dy));
+}
+
+// Once a session, at the first walker taken out: where the view was read.
+void LogViewOnce() {
+	static bool s_logged = false;
+	float fx = 0.0f;
+	float fy = 0.0f;
+	bool fromCamera = false;
+	if (s_logged || !ViewForward(fx, fy, fromCamera)) {
+		return;
+	}
+	s_logged = true;
+	const UInt32 player = LookupForm(0x14);
+	g_services.log("Cap: the view is %s - forward %.2f %.2f, %.0f degrees (0 north, clockwise); the body's heading %.0f",
+	               fromCamera ? "the camera's" : "the body's heading (no camera read)", fx, fy,
+	               std::atan2(fx, fy) * 57.29578f, FloatAt(player + kRefRotZ) * 57.29578f);
 }
 
 // The living, enabled walkers around the player that are not remembered
@@ -66,6 +120,7 @@ UInt32 CollectAround(CapOne* ones, UInt32* actors, UInt32 most) {
 }
 
 void TakeOut(const CapOne* ones, const UInt32* actors, UInt32 n, UInt32 surplus) {
+	LogViewOnce();
 	UInt32 picks[kCapHoldsALook];
 	const UInt32 picked = PickToHold(ones, n, surplus < kCapHoldsALook ? surplus : kCapHoldsALook, picks);
 	for (UInt32 k = 0; k < picked; ++k) {

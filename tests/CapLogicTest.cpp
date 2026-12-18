@@ -5,6 +5,7 @@
 
 #include "CapLogic.h"
 
+#include <cmath>
 #include <cstdio>
 
 namespace {
@@ -94,8 +95,18 @@ void TestBack() {
 
 void TestSight() {
 	std::printf("Out of the player's sight first\n");
-	Check(walkers::CapSeen(0.0f) && walkers::CapSeen(100.0f) && !walkers::CapSeen(101.0f) && !walkers::CapSeen(180.0f),
-	      "in sight within 100 degrees of his heading");
+	Check(walkers::CapSeen(0.0f) && walkers::CapSeen(80.0f) && !walkers::CapSeen(81.0f) && !walkers::CapSeen(180.0f),
+	      "in sight within 80 degrees of the view's forward");
+	Check(walkers::CapSeen(-1.0f), "and whenever it cannot be told");
+	using walkers::OffViewDegrees;
+	Check(std::fabs(OffViewDegrees(0.0f, 1.0f, 0.0f, 500.0f)) < 0.1f, "straight ahead: 0");
+	Check(std::fabs(OffViewDegrees(0.0f, 1.0f, 0.0f, -500.0f) - 180.0f) < 0.1f, "straight behind: 180");
+	Check(std::fabs(OffViewDegrees(0.0f, 1.0f, 300.0f, 0.0f) - 90.0f) < 0.1f &&
+	          std::fabs(OffViewDegrees(0.0f, 1.0f, -300.0f, 0.0f) - 90.0f) < 0.1f,
+	      "to either side: 90");
+	Check(std::fabs(OffViewDegrees(0.6f, 0.6f, 100.0f, 100.0f)) < 0.1f, "the forward's length does not matter");
+	Check(OffViewDegrees(0.0f, 0.0f, 0.0f, 500.0f) == -1.0f && OffViewDegrees(0.0f, 1.0f, 0.2f, 0.2f) == -1.0f,
+	      "the view straight down, or the place on his spot: not told");
 	CapOne ones[5];
 	const float distances[5] = {900.0f, 300.0f, 700.0f, 200.0f, 500.0f};
 	for (unsigned i = 0; i < 5; ++i) {

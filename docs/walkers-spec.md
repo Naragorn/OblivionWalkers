@@ -4209,6 +4209,16 @@ roster line's counts.
 
 ## 7a. Open bugs
 
+- **OPEN 2026-12-18 - the grab takes the player's view as his body's
+  heading.** Grab.cpp PlayerSeesGrab (4.27: in first person a walker grabs
+  only from where the player looks) reads the player's rotZ; its comment
+  says OBVR brings the body round to the gaze. The OBVR session read in its
+  code that it does not while standing: a head's yaw never turns the body,
+  the eyes can be 180 degrees off the heading. So in VR a walker "in view"
+  by the heading can stand behind the eyes, and one before the eyes can be
+  refused. Read, not seen in a run. The cap reads the camera instead
+  (Cap.cpp ViewForward); the grab could use the same.
+
 - **OPEN 2026-12-09 - a necromancer's frost kills his own walkers.** Seen
   filming the Nexus page (harness/nexus-necro.txt, run 20261209-122109: the
   player, untouchable and seen, set among the twelve walkers of Toadstool
@@ -5717,21 +5727,34 @@ load, and all 30 back after a killall; PASS.
 
 **Out of the player's sight first, BUILT 2026-12-18** (Nadi on the
 proposal: "go 1"): a walker is taken out and brought back where the player
-does not look - more than 100 degrees off his heading (the view taken as
-the heading, as the grab's PlayerSeesGrab does). Taken out: the ones out
-of sight first, of them the farthest; only when none stands out of sight
-one in sight, the farthest (the frame comes first). Brought back: only
-ones out of sight, the farthest; when the cap has had room for 15 s with
-only ones in sight to bring, those come too at the usual pace, until the
-cap is full again. No switch of its own. RUN IN THE GAME 2026-12-18
-(light slots, MostAtOnce=30): `harness/cap-sight.txt`, thirty placed
-before him and thirty behind - all 30 taken out behind him and all 30
-brought back behind him, none in sight, PASS; `harness/cap-crowd.txt`,
-all sixty before him - 30 taken out in sight at once, and after the 15 s
-all 30 back in sight, PASS.
+does not look - more than 80 degrees off the camera's forward, flat on the
+ground (the scene graph's camera, 0x00B333CC +0xDC, its world rotation's
+first column; the body's heading only when no camera can be read). Taken
+out: the ones out of sight first, of them the farthest; only when none
+stands out of sight one in sight, the farthest (the frame comes first).
+Brought back: only ones out of sight, the farthest; when the cap has had
+room for 15 s with only ones in sight to bring, those come too at the
+usual pace, until the cap is full again. No switch of its own.
 
-Not checked: how far the head is off the body's heading in VR (a walker
-"out of sight" by the heading may be seen over the shoulder); the look in
+**Bug of the first build, found by asking and fixed the same evening:** it
+took the view as the body's heading (100 degrees off it), as the grab's
+PlayerSeesGrab does. The OBVR session read in its code that a head's yaw
+never turns the body - standing, the eyes can be 180 degrees off the
+heading - so that was no test of sight in VR. (The grab's PlayerSeesGrab
+rests on the same reading and is open: 7a.)
+
+RUN IN THE GAME 2026-12-18 (light slots, MostAtOnce=30): `cap-sight.txt`,
+thirty placed before him and thirty behind - the view read from the
+camera, forward 17 degrees with the body's heading 17; all 30 taken out
+and all 30 brought back out of sight, PASS. `cap-sight-head.txt`, the same
+with the head turned to look behind the standing body - the camera's
+forward -163 degrees, the body's heading 17; again all 30 out and back out
+of sight, PASS (that these were the thirty before the body is derived from
+the forward read, their IDs were not told apart). `cap-crowd.txt`, all
+sixty before him (first build) - 30 taken out in sight at once, and after
+the 15 s all 30 back in sight, PASS.
+
+Not checked: the look in
 the headset - a walker taken out
 or brought back in view appears and vanishes at the far edge of the crowd,
 nothing hides it; a siege with `WalkersAtGate` above the cap (the siege's

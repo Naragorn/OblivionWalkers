@@ -19,11 +19,17 @@
 //
 // Out of the player's sight first (Nadi, 2026-12-18: "go 1"): a walker is
 // taken out and brought back where he does not look - more than
-// kCapSightDegrees off his heading (the view taken as the heading, as the
-// grab's PlayerSeesGrab does: OBVR brings the body round to the gaze). Only
+// kCapSightDegrees off the camera's forward, flat on the ground. The camera
+// and not the body's heading: in VR the head turns freely over a standing
+// body, up to 180 degrees off it (the OBVR session, read in its code,
+// 2026-12-18), and the first build's 100 degrees off the heading was no
+// test of sight there. 80 degrees: an eye of the Dream Air sees about 105
+// across, so 53 to a side, and the rest is room for a quick turn. Only
 // when none stands out of sight is one in sight taken out (the frame comes
 // first), the farthest; one in sight comes back only after the cap has had
 // room for kCapSeenAfterSeconds with nobody out of sight to bring.
+
+#include <cmath>
 
 #include "Types.h"
 
@@ -43,11 +49,26 @@ inline constexpr float kCapLookSeconds = 0.1f;
 inline constexpr UInt32 kCapHoldsALook = 3;
 inline constexpr float kCapBackSeconds = 0.5f;
 inline constexpr float kCapAwaitSeconds = 3.0f;
-inline constexpr float kCapSightDegrees = 100.0f;
+inline constexpr float kCapSightDegrees = 80.0f;
 inline constexpr float kCapSeenAfterSeconds = 15.0f;
 
-// In the player's sight: within kCapSightDegrees of his heading.
-inline bool CapSeen(float offForwardDegrees) { return offForwardDegrees <= kCapSightDegrees; }
+// How far a place dx, dy from the player lies off the view's forward fx, fy
+// (both flat on the ground, any length), degrees 0 to 180; -1 when either
+// has no direction (the view straight up or down, the place on his spot).
+inline float OffViewDegrees(float fx, float fy, float dx, float dy) {
+	const float f = fx * fx + fy * fy;
+	const float d = dx * dx + dy * dy;
+	if (!(f >= 1.0e-4f) || !(d >= 1.0f)) {
+		return -1.0f;
+	}
+	float c = (fx * dx + fy * dy) / std::sqrt(f * d);
+	c = c > 1.0f ? 1.0f : (c < -1.0f ? -1.0f : c);
+	return std::acos(c) * 57.29578f;
+}
+
+// In the player's sight: within kCapSightDegrees of the view's forward, and
+// whenever it cannot be told.
+inline bool CapSeen(float offViewDegrees) { return offViewDegrees <= kCapSightDegrees; }
 
 // A walker around the player, or a remembered one: `free` it may be taken
 // out (made in the game, of no owner, not getting up, not holding anyone).
