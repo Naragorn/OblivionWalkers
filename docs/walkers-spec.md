@@ -5690,6 +5690,27 @@ in, a run that ends right after "ready" without a report is this and is
 flown again. The one access violation at kernel32.dll+FCF5 in the 200
 phase (`m3-cap100-3`) is a separate thing and open.
 
+MEASURED A THIRD TIME 2026-12-18 18:43 to 19:12, the runner fixed (OBVR
+ebce1416), six of six runs finished (`n3-cap0-1..3`, `n3-cap100-1..3`,
+alternating, same settings and DLL), frame mean ms at 50 / 100 / 200:
+
+| run | 50 | 100 | 200 |
+|---|---:|---:|---:|
+| no cap 1 | 22.3 | 33.4 | 39.6 |
+| no cap 2 | 22.3 | 38.5 | 69.8 |
+| no cap 3 | 22.3 | 23.7 | 49.4 |
+| cap 100, 1 | 22.3 | 22.4 | 31.9 |
+| cap 100, 2 | 22.3 | 36.8 | 39.7 |
+| cap 100, 3 | 22.5 | 31.3 | 40.3 |
+
+With the afternoon's five: at 200 placed the six runs without the cap read
+39.5 to 69.8 ms (mean 48.7), the five with it 31.9 to 40.3 (mean 37.4).
+**The cap holds a horde of 200 at about 37 ms where it otherwise averages
+49 and reaches 70: some 11 ms a frame, and the bad runs go.** The best run
+without it equals the worst with it, so in a good case it gains nothing.
+At 50 and 100 placed it does nothing, as it must. The cap took 60 walkers
+out in each of its runs.
+
 Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out
 or brought back in view appears and vanishes at the far edge of the crowd,
