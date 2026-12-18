@@ -5588,10 +5588,21 @@ second, 30 around the player held for 25 s; after a killall all 30 back
 within about 20 s, never more than 30 around him; no crash. 60 of 60 unit
 tests.
 
-Not measured: the frame time with the cap (the player's own game ran on
-the machine, so no measuring run). Derived from the table above: 200
-walkers placed should cost what 100 did (23 to 42 ms a frame against 34 to
-58). Not checked: a save and load with walkers waiting (the record's code
+MEASURED 2026-12-18 14:55 and 14:59 (`perf-crowd`, exclusive slot runs,
+DSOAL, 90 Hz, DLL 2f6f7edb; `cap-0-1` with MostAtOnce=0, `cap-100-1` with
+100), frame mean ms at 50 / 100 / 200 placed: 22.2 / 44.4 / 99.3 without,
+22.4 / 23.5 / 44.5 with. **This does not show the cap: it never took
+anybody out in `cap-100-1`** (no "Cap:" line but the setting's). The
+scenario's walkers fall in the heap before the player (the stand-in hands
+cut heads: 40 "head is cut off" lines), so no more than 76 living ones were
+in high process with 200 placed. The two runs differ by run spread and by
+the bodies lying at the end: 176 ended walkers without, 104 with. What the
+scenario does show again: the frame goes with the bodies lying in the
+heap, which the cap does not count (it counts the living) and `[Corpses]`
+only takes away 4000 units off. The cap's own gain is still unmeasured - it
+needs a scenario whose walkers stay alive (the player without hands).
+
+Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out
 or brought back in view appears and vanishes at the far edge of the crowd,
 nothing hides it; a siege with `WalkersAtGate` above the cap (the siege's
