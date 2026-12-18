@@ -5665,6 +5665,13 @@ five were runs without the cap is not explained: with MostAtOnce=0 and
 nobody remembered the cap's step returns before it looks at anything, and
 three later runs with 0 passed. Measuring hordes on this machine needs the
 address space back first (a slot without JALOD).
+**Corrected the same evening:** the address space as the cause is not
+established. The OBNG session read the game's memory map every 10 s through
+a whole `perf-crowd` run: 1150 to 1400 MB free throughout, the largest
+block 864 MB at 0x80000000, and only 161 MB free below 2 GB at the end -
+so OBVR's memory line is roughly "free below 2 GB" (their derivation).
+Whether the game can allocate above 2 GB is open (OBNG builds a probe);
+until then the five lost runs have no known cause.
 
 Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out
