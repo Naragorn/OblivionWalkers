@@ -5597,10 +5597,42 @@ scenario's walkers fall in the heap before the player (the stand-in hands
 cut heads: 40 "head is cut off" lines), so no more than 76 living ones were
 in high process with 200 placed. The two runs differ by run spread and by
 the bodies lying at the end: 176 ended walkers without, 104 with. What the
-scenario does show again: the frame goes with the bodies lying in the
-heap, which the cap does not count (it counts the living) and `[Corpses]`
-only takes away 4000 units off. The cap's own gain is still unmeasured - it
-needs a scenario whose walkers stay alive (the player without hands).
+reading then - the frame goes with the bodies lying in the heap - was
+refuted the same day (6 below). The cap's own gain is still unmeasured.
+
+**6. The most bodies lying - `[Corpses] MostLying=30`, BUILT 2026-12-18, ON
+by default** (Nadi, 2026-12-18, asked whether ended walkers should vanish
+in sight in a big crowd, from 30 bodies: "ja 30"; `CorpseLogic.h`
+PickCorpsesOver and LyingAges, Rise.cpp StepCorpses; LINK "Most walker
+bodies around you", 0 to 200, LINK version 56; 0: no limit). With more
+ended walkers lying in the player's space, the ones lying longest are
+taken out of the world (Disable), in his sight too, five a second at most.
+Counted are all that lie ended; taken are only references made in the
+game that do not carry a fallen's things. A body goes only after lying 10
+s: **bug found and fixed the same day** - a walker that will get up again
+lies "ended" for its first looks, until the death's handling has put it on
+the waiting list, and the first build took ten of sixty just killed
+(`cap-crowd`, 15:10).
+
+RUN IN THE GAME 2026-12-18 (`harness/cap-crowd.txt`, light slot,
+MostLying=10): with `DieOnlyBeheaded=0` 60 killed, from 10 s on taken five
+a second down to 10 or fewer (15:17, PASS); with walkers that get up none
+taken, all 60 up again (15:20, PASS). One run between ended silently
+before a walker was placed (15:19; OBVR's log: 300 MB of address space
+free at the first frame - the known silent end near 4 GB, a guess, not
+shown).
+
+MEASURED 2026-12-18 15:23 and 15:27 (`perf-crowd`, exclusive, DSOAL, 90
+Hz, MostAtOnce=100 in both; `lying-0-1` and `lying-30-1`), frame mean ms
+at 50 / 100 / 200 placed: 22.8 / 36.1 / 49.0 without the limit (143 bodies
+lying at the end), 22.3 / 38.9 / 50.4 with it (30 lying, 84 taken out).
+**No gain: 113 bodies fewer did not move the frame.** That refutes the
+reading above that the frame goes with the bodies lying. The cap took
+walkers out in both runs (60 and 32 times). Across the day's four runs the
+200 phase read 99.3 (no cap) and 44.5, 49.0, 50.4 (cap 100): one run
+without the cap against three with it, and the runs of 2026-12-14 without
+it read 34 to 112 - too wide a spread to credit the cap with the
+difference. Neither limit has a measured gain yet.
 
 Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out

@@ -2860,6 +2860,14 @@ void StepCorpses(const UInt32* ids, UInt32 count) {
 	}
 	UInt32 lying = 0;
 	UInt32 lyingMade = 0;
+	static CorpseFacts left[kHordeCandidatesMost];  // the bodies this look leaves lying
+	static UInt32 leftActors[kHordeCandidatesMost];
+	UInt32 leftCount = 0;
+	static LyingAges s_ages[2];
+	static UInt32 s_agesNow = 0;
+	const LyingAges& lastAges = s_ages[s_agesNow];
+	LyingAges& nextAges = s_ages[s_agesNow ^ 1];
+	nextAges.count = 0;
 	for (UInt32 i = 0; i < count; ++i) {
 		const UInt32 actor = LookupForm(ids[i]);
 		if (!LooksLikeObject(actor) || !IsActor(actor)) {
@@ -2878,12 +2886,32 @@ void StepCorpses(const UInt32* ids, UInt32 count) {
 		if (CorpseLies(f)) {
 			++lying;
 			lyingMade += f.made ? 1u : 0u;
+			f.lyingSeconds = NoteLying(nextAges, lastAges, ids[i], 1.0f);  // the look is once a second
 		}
 		if (CorpseGoes(g_settings.corpses, f)) {
 			const bool gone = ConsoleOn(actor, "Disable");
 			++g_corpsesTaken;
 			g_log("Corpses: walker %08X ended %.0f units off - taken out of the world (Disable handed to xOBSE: %d)%s",
 			      ids[i], f.distance, gone ? 1 : 0, f.carriesLoot ? ", the things it carried with it" : "");
+		} else if (leftCount < kHordeCandidatesMost) {
+			left[leftCount] = f;
+			leftActors[leftCount++] = actor;
+		}
+	}
+	s_agesNow ^= 1;
+	// MostLying: above it the ones lying longest go, in sight too.
+	UInt32 over[kCorpsesALook];
+	const UInt32 overCount = PickCorpsesOver(g_settings.corpses, left, leftCount, over, kCorpsesALook);
+	static UInt32 s_overLines = 40;
+	for (UInt32 k = 0; k < overCount; ++k) {
+		const bool gone = ConsoleOn(leftActors[over[k]], "Disable");
+		++g_corpsesTaken;
+		if (s_overLines > 0) {
+			--s_overLines;
+			g_log("Corpses: %u ended walkers lie around the player, most %u - %08X, %.0f units off, lying %.0f s, "
+			      "taken out of the world (Disable handed to xOBSE: %d)",
+			      lying, g_settings.corpses.mostLying, FormIdOf(leftActors[over[k]]), left[over[k]].distance,
+			      left[over[k]].lyingSeconds, gone ? 1 : 0);
 		}
 	}
 	g_corpseLogClock += 1.0f;

@@ -315,6 +315,7 @@ bool ReadSettings(walkers::Settings* settings) {
 	rise.corpses.units = IniFloat("Corpses", "TakeAwayBeyond", 4000.0f, path);
 	rise.corpses.lootUnits = IniFloat("Corpses", "TakeAwayWithThingsBeyond", 8000.0f, path);
 	rise.corpses.countSeconds = IniFloat("Corpses", "LogSeconds", 60.0f, path);
+	rise.corpses.mostLying = static_cast<UInt32>(std::max(0, std::min(200, static_cast<int>(IniInt("Corpses", "MostLying", 30, path)))));
 	if (rise.end.riseAgainSeconds < 0.0f) {
 		rise.end.riseAgainSeconds = 0.0f;
 	}

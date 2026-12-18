@@ -46,8 +46,8 @@ void TestTable() {
 		prefixed = prefixed && std::strncmp(kLinkSettings[i].var, "ini_", 4) == 0;
 		ranged = ranged && kLinkSettings[i].min < kLinkSettings[i].max;
 	}
-	Check(kLinkSettingCount == 251,
-	      "251 settings (the last the most walkers at once, 2026-12-18): the 26 agreed, NoLevelingXP, NoSkillGain, the grab's three, the struggle's four, the 31 "
+	Check(kLinkSettingCount == 252,
+	      "252 settings (the last two the most walkers at once and the most bodies lying, 2026-12-18): the 26 agreed, NoLevelingXP, NoSkillGain, the grab's three, the struggle's four, the 31 "
 	      "advanced ones, the VR shake's two, the 45 replacement categories, 4.17's three, the siege's seven, the grab's reach and lunge, NoRiseInCities and RaiseAtHome, the night's six, the noise's three, the camps' fifteen, the camps' count, the grab's shock sound, the slow aggression's five, KeepQuestLists, the camps' things and the escort's five, OthersEndPercent, the disguise's two, EscortIntoCity, the gates' waiting three, the slow aggression's calm time, the dungeons' OnlyChosen, the held dungeons' sixteen, WalkersAtOnce, Journal, Rumors, MessengerHours, Beds and WalkersOutsidePercent, the headshots' seven, the corpses' three and the camps' LeashUnits, the Walkers switch and the Daedra's three, the gates' four bands', the boss guard's three, the held dungeons' NewPlacesWithin, the Daedra sieges' three, BanishSeconds and AfterMainQuest, LegionDistance, the Daedric disguise's three, the marching weather's two, the onboarding's Show, the necromancers' fifteen, the grab's People and MaxHolders, the grab's HoldMode - every INI setting but BandsMost, the boss words, Name, CampSpacingUnits, the corpses' LogSeconds, "
 	      "StruggleControl, the necromancers' Teams, the lists and the test and proof switches");
 	bool categories = walkers::kLinkCategoryFirst == 68;
@@ -534,7 +534,7 @@ void TestFiles() {
 	          iniText.find("set Walkers.ini_speed_multiplier to 100\r\n") != std::string::npos &&
 	          iniText.find("set Walkers.ini_night_speed to 130\r\n") != std::string::npos,
 	      "the INI: a set line per setting, the plugin INI's values (LINK's defaults button)");
-	Check(iniText.find("set Walkers.ini_version to 55\r\n") != std::string::npos, "and the version last");
+	Check(iniText.find("set Walkers.ini_version to 56\r\n") != std::string::npos, "and the version last");
 	const UInt32 cfg = walkers::LinkCfgText(text, sizeof(text));
 	const std::string cfgText(text, cfg);
 	Check(cfg > 0 && cfgText.find("set LINK.cfg_setting_name to sv_Construct \"Walkers.ini_health_percent\"") !=
@@ -694,9 +694,19 @@ void TestGrabbedTogether() {
 	const int holders = IndexOf("ini_grab_max_holders");
 	const int holdMode = IndexOf("ini_grab_hold_mode");
 	const int most = IndexOf("ini_walkers_most_at_once");
-	Check(people == 247 && holders == 248 && holdMode == 249 && most == 250 &&
-	          static_cast<UInt32>(most) == kLinkSettingCount - 1,
-	      "247 to 250 at the table's end - no index before them moved");
+	const int lying = IndexOf("ini_corpses_most_lying");
+	Check(people == 247 && holders == 248 && holdMode == 249 && most == 250 && lying == 251 &&
+	          static_cast<UInt32>(lying) == kLinkSettingCount - 1,
+	      "247 to 251 at the table's end - no index before them moved");
+	{
+		walkers::RiseSettings lyingRise;
+		walkers::ReplaceSettings lyingReplace;
+		Check(kLinkSettings[lying].kind == walkers::LinkKind::Slider && kLinkSettings[lying].min == 0 &&
+		          kLinkSettings[lying].max == 200 && kLinkSettings[lying].effect == walkers::LinkEffect::Live &&
+		          walkers::LinkValue(lyingRise, lyingReplace, lying) == 30.0 &&
+		          walkers::SetLinkValue(lyingRise, lyingReplace, lying, 0.0) && lyingRise.corpses.mostLying == 0,
+		      "MostLying a slider 0 to 200, 30 by default, set from the menu, 0 no limit, read live");
+	}
 	{
 		walkers::RiseSettings capRise;
 		walkers::ReplaceSettings capReplace;
@@ -874,7 +884,7 @@ void TestInvaders() {
 		live = live && kLinkSettings[i].effect == walkers::LinkEffect::Live;
 	}
 	Check(live, "all six read live");
-	Check(walkers::kLinkVersion == 55.0, "the version 55 (the most walkers at once, 2026-12-18)");
+	Check(walkers::kLinkVersion == 56.0, "the version 56 (the most bodies lying, 2026-12-18)");
 }
 
 void TestPageTest() {
