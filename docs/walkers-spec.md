@@ -5671,7 +5671,14 @@ a whole `perf-crowd` run: 1150 to 1400 MB free throughout, the largest
 block 864 MB at 0x80000000, and only 161 MB free below 2 GB at the end -
 so OBVR's memory line is roughly "free below 2 GB" (their derivation).
 Whether the game can allocate above 2 GB is open (OBNG builds a probe);
-until then the five lost runs have no known cause.
+until then the five lost runs have no known cause. The probe (OBNG,
+measured the same evening): VirtualAlloc reserved one block of 992 MB at
+0x80000000 while VirtualQuery called 153 MB free - the game can allocate
+above 2 GB under Wine, OBVR's line understates the room by about 1 GB. And
+OBVR measured the first-frame line without JALOD at 292 MB against 296
+with it. Neither the address space nor JALOD is shown to end the runs; the
+logs of the silent ends stop without a line of their own (proton.log:
+"Primary child shut down"). OBVR's runner has `--no-jalod` since 235e2fe7.
 
 Not checked: a save and load with walkers waiting (the record's code
 is unit-tested, not played); the look in the headset - a walker taken out
